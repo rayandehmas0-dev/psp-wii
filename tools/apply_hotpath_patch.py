@@ -30,13 +30,27 @@ def main() -> int:
         return 2
     root = Path(sys.argv[1]).resolve()
     targets = (root / "Wii/Build.cmake", root / "Wii/tests/HostBuild.cmake")
+    build_cmake = targets[0]
+    build_text = build_cmake.read_text(encoding="utf-8")
+    platform_block = """add_definitions(-DNO_VULKAN -DMOBILE_DEVICE -D__STDC_CONSTANT_MACROS
+  -DSHARED_ZLIB -D_GNU_SOURCE -DWORDS_BIGENDIAN)
+"""
+    platform_replacement = platform_block + """# Load PPSSPP platform and architecture feature macros for every translation unit.
+add_compile_options(-include \"${CMAKE_SOURCE_DIR}/ppsspp_config.h\")
+"""
+    platform_count = build_text.count(platform_block)
+    if platform_count != 1:
+        raise SystemExit(f"Expected exactly one platform definition block in {build_cmake}; found {platform_count}")
+    build_cmake.write_text(build_text.replace(platform_block, platform_replacement, 1), encoding="utf-8")
+    print(f"Updated {build_cmake.relative_to(root)} platform configuration")
+
     for path in targets:
         text = path.read_text(encoding="utf-8")
         count = text.count(OLD)
         if count != 1:
             raise SystemExit(f"Expected exactly one optimization block in {path}; found {count}")
         path.write_text(text.replace(OLD, NEW, 1), encoding="utf-8")
-        print(f"Updated {path.relative_to(root)}")
+        print(f"Updated {path.relative_to(root)} optimization flags")
     return 0
 
 if __name__ == "__main__":
