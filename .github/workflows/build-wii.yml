@@ -62,8 +62,7 @@ jobs:
           git clone https://github.com/geoticraft-cyber/PPSSPP4Wii.git source
           git -C source checkout --detach d9c9bfebd4a84a94ad167e681be14605a9187d51
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
-          git -C source apply --check "$GITHUB_WORKSPACE/patches/wii-hotpath-optimization.patch"
-          git -C source apply "$GITHUB_WORKSPACE/patches/wii-hotpath-optimization.patch"
+          python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
           git -C source diff --check
           git -C source diff --stat
 
@@ -156,7 +155,7 @@ jobs:
           TXT
           cp build-wii/boot.dol package/boot.dol
           sha256sum package/boot.dol > package/SHA256SUMS.txt
-          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\nOptimization patch: patches/wii-hotpath-optimization.patch\n' > package/BUILD-INFO.txt
+          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\nOptimization script: tools/apply_hotpath_patch.py\n' > package/BUILD-INFO.txt
           (cd package && zip -qr ../PPSSPP4Wii-Wii-Package.zip apps INSTALL.txt SHA256SUMS.txt BUILD-INFO.txt)
           sha256sum build-wii/boot.dol PPSSPP4Wii-Wii-Package.zip
 
