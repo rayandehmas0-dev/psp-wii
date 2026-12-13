@@ -9,7 +9,7 @@ This repository builds a native Nintendo Wii Homebrew Channel executable from th
 - Target: original Nintendo Wii (Broadway / Hollywood), not Wii U-only software.
 - SDK: devkitPPC + libogc2 + Wii portlibs.
 
-The build applies `patches/wii-hotpath-optimization.patch`. It compiles selected MIPS interpreter, guest memory, GE, vertex, lighting, clipping and rasterizer units with `-O3`, while keeping IEEE arithmetic and guest memory ordering unchanged.
+The build applies `tools/apply_hotpath_patch.py` to the pinned upstream source. It compiles selected MIPS interpreter, guest memory, GE, vertex, lighting, clipping and rasterizer translation units with `-O3`, while keeping IEEE arithmetic and guest memory ordering unchanged. It compiles selected MIPS interpreter, guest memory, GE, vertex, lighting, clipping and rasterizer units with `-O3`, while keeping IEEE arithmetic and guest memory ordering unchanged.
 
 ## Conservative build options
 
