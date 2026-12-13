@@ -13,7 +13,7 @@ jobs:
     name: Validate and build native Wii DOL
     runs-on: ubuntu-latest
     container:
-      image: devkitpro/devkitppc:20261102
+      image: ghcr.io/extremscorner/libogc2:latest
       options: --user root
 
     steps:
@@ -30,19 +30,8 @@ jobs:
             libpng-dev zlib1g-dev zip ca-certificates wget
           rm -rf /var/lib/apt/lists/*
 
-      - name: Install the official libogc2 Wii SDK packages
-        shell: bash
-        run: |
-          set -euxo pipefail
-          rm -f /etc/apt/sources.list.d/devkitpro.list
-          wget -O - https://packages.libogc2.org/devkitpro.gpg | dkp-pacman-key --add -
-          dkp-pacman-key --lsign-key C8A2759C315CFBC3429CC2E422B803BA8AA3D7CE
-          sed -i '/^\[dkp-libs\]$/,$d' /opt/devkitpro/pacman/etc/pacman.conf
-          printf '[libogc2-devkitpro]\nServer = https://packages.libogc2.org/devkitpro/linux/$arch\n' >> /opt/devkitpro/pacman/etc/pacman.conf
-          dkp-pacman -Syy
-          dkp-pacman -S --noconfirm --needed \
-            gamecube-dev gamecube-portlibs libogc2-dkp-toolchain-vars \
-            ppc-portlibs wii-dev wii-portlibs
+      - name: Use the upstream libogc2 build image
+        run: echo "Using the upstream libogc2 development image with its pinned Wii SDK and portlibs."
 
       - name: Verify the Wii toolchain and libogc2 ABI
         shell: bash
