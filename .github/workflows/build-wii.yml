@@ -1,0 +1,202 @@
+name: PPSSPP4Wii Original Wii Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-wii:
+    name: Validate and build native Wii DOL
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitppc:20261102
+      options: --user root
+
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+
+      - name: Install host build utilities
+        shell: bash
+        run: |
+          set -euxo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git python3 python3-pil \
+            libpng-dev zlib1g-dev zip ca-certificates wget
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Install the official libogc2 Wii SDK packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          wget -O - https://packages.libogc2.org/devkitpro.gpg | dkp-pacman-key --add -
+          dkp-pacman-key --lsign-key C8A2759C315CFBC3429CC2E422B803BA8AA3D7CE
+          sed -i '/^\[dkp-libs\]$/,$d' /opt/devkitpro/pacman/etc/pacman.conf
+          printf '[libogc2-devkitpro]\nServer = https://packages.libogc2.org/devkitpro/linux/$arch\n' >> /opt/devkitpro/pacman/etc/pacman.conf
+          dkp-pacman -Syy
+          dkp-pacman -S --noconfirm --needed \
+            gamecube-dev gamecube-portlibs libogc2-dkp-toolchain-vars \
+            ppc-portlibs wii-dev wii-portlibs
+
+      - name: Verify the Wii toolchain and libogc2 ABI
+        shell: bash
+        run: |
+          set -euxo pipefail
+          : "${DEVKITPRO:?DEVKITPRO is not set}"
+          export DEVKITPPC="${DEVKITPPC:-$DEVKITPRO/devkitPPC}"
+          test -x "$DEVKITPPC/bin/powerpc-eabi-g++"
+          test -x "$DEVKITPPC/bin/powerpc-eabi-gcc"
+          test -x "$DEVKITPRO/tools/bin/elf2dol"
+          test -f "$DEVKITPRO/libogc2/wii/include/ogc/libversion.h"
+          test -d "$DEVKITPRO/libogc2/wii/lib"
+          test -d "$DEVKITPRO/portlibs/ppc/lib"
+          REV="$(awk '/_LIBOGC2_REVISION_/ {print $3; exit}' "$DEVKITPRO/libogc2/wii/include/ogc/libversion.h")"
+          test -n "$REV"
+          test "$REV" -ge 2487
+          echo "DEVKITPRO=$DEVKITPRO"
+          echo "DEVKITPPC=$DEVKITPPC"
+          echo "LIBOGC2_REVISION=$REV"
+          powerpc-eabi-g++ --version | head -n 1
+          cmake --version | head -n 1
+
+      - name: Fetch the exact uploaded source revision
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/geoticraft-cyber/PPSSPP4Wii.git source
+          git -C source checkout --detach d9c9bfebd4a84a94ad167e681be14605a9187d51
+          test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
+          git -C source apply --check "$GITHUB_WORKSPACE/patches/wii-hotpath-optimization.patch"
+          git -C source apply "$GITHUB_WORKSPACE/patches/wii-hotpath-optimization.patch"
+          git -C source diff --check
+          git -C source diff --stat
+
+      - name: Run focused host regression checks
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd source
+          tests=(
+            TestCPUFastPaths.py
+            TestCPUMemory.py
+            TestHiLo.py
+            TestVectorArithmetic.py
+            TestVFPULanes.py
+            TestGXBridge.py
+            TestGECommandDispatch.py
+            TestGERasterizer.py
+            TestSpritePipeline.py
+            TestFrameTiming.py
+            TestSettingsMenu.py
+            TestSpriteMemo.py
+            TestVertexMemoryRetry.py
+            TestMemoryArena.py
+            TestPerformancePixels.py
+            TestClipperFastPath.py
+            TestDrawVertexMemo.py
+            TestGEClear.py
+            TestGEClearNext.py
+            TestTriangleSampling.py
+            TestTriangleSetup.py
+            TestOpaqueTextureSpan.py
+            TestPreparedBuffer.py
+          )
+          for test in "${tests[@]}"; do
+            echo "===== $test ====="
+            python3 "Wii/tests/$test"
+          done
+
+      - name: Configure the original Wii target
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export DEVKITPPC="${DEVKITPPC:-$DEVKITPRO/devkitPPC}"
+          cmake -S source -B build-wii -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/source/cmake/Toolchains/wii.cmake" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWII_PAIRED_SINGLE=OFF \
+            -DWII_FAST_MMU=ON \
+            -DWII_GX_DIRTY_UPLOAD=ON \
+            -DWII_CPU_PROFILING=OFF
+
+      - name: Cross-compile the native PowerPC executable
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cmake --build build-wii --target PPSSPPWii --parallel 2
+          test -s build-wii/boot.dol
+
+      - name: Validate DOL structure
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 tools/validate_dol.py build-wii/boot.dol
+
+      - name: Assemble the Homebrew Channel USB and SD package
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p package/apps/ppsspp-wii
+          cp build-wii/boot.dol package/apps/ppsspp-wii/boot.dol
+          cp profiles/wii.ini package/apps/ppsspp-wii/wii.ini
+          cp -a source/assets package/apps/ppsspp-wii/assets
+          cat > package/apps/ppsspp-wii/meta.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <app version="1">
+            <name>PPSSPP4Wii</name>
+            <coder>PPSSPP4Wii community build</coder>
+            <version>1.4-rc11 Wii</version>
+            <release_date>20261213</release_date>
+            <short_description>PSP emulator for original Nintendo Wii</short_description>
+            <long_description>Experimental native Wii build. Game compatibility and performance require testing on real hardware.</long_description>
+          </app>
+          XML
+          cat > package/INSTALL.txt <<'TXT'
+          Extract the apps folder to the root of a FAT32 SD card or USB device.
+          Launch PPSSPP4Wii from the Homebrew Channel.
+          Place PSP ISO/CSO files in USB:/Disks or SD:/Disks.
+          Keep a backup of your previous boot.dol.
+          Host regression checks and DOL structural validation do not prove real-Wii compatibility or FPS.
+          TXT
+          cp build-wii/boot.dol package/boot.dol
+          sha256sum package/boot.dol > package/SHA256SUMS.txt
+          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\nOptimization patch: patches/wii-hotpath-optimization.patch\n' > package/BUILD-INFO.txt
+          (cd package && zip -qr ../PPSSPP4Wii-Wii-Package.zip apps INSTALL.txt SHA256SUMS.txt BUILD-INFO.txt)
+          sha256sum build-wii/boot.dol PPSSPP4Wii-Wii-Package.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPSSPP4Wii-Original-Wii
+          path: |
+            build-wii/boot.dol
+            PPSSPP4Wii-Wii-Package.zip
+            package/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+      - name: Publish downloadable GitHub release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ppsspp4wii-wii-${{ github.run_id }}
+          name: PPSSPP4Wii Original Wii Build ${{ github.run_number }}
+          body: |
+            Native original Nintendo Wii DOL built with devkitPPC and libogc2.
+            Includes the verified Homebrew Channel package and runtime assets.
+            Focused host checks and DOL structural validation passed in CI.
+            This is not a guarantee of crash-free execution, game compatibility, or FPS on physical Wii hardware.
+          files: |
+            build-wii/boot.dol
+            PPSSPP4Wii-Wii-Package.zip
+            package/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
