@@ -39,6 +39,7 @@ jobs:
           set -euxo pipefail
           : "${DEVKITPRO:?DEVKITPRO is not set}"
           export DEVKITPPC="${DEVKITPPC:-$DEVKITPRO/devkitPPC}"
+          export PATH="$DEVKITPPC/bin:$DEVKITPRO/tools/bin:$PATH"
           test -x "$DEVKITPPC/bin/powerpc-eabi-g++"
           test -x "$DEVKITPPC/bin/powerpc-eabi-gcc"
           test -x "$DEVKITPRO/tools/bin/elf2dol"
