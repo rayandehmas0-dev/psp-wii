@@ -1,0 +1,1 @@
+Build request marker for the original Nintendo Wii PPSSPP4Wii CI pipeline.
