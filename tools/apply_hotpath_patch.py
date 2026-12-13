@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Apply the pinned Wii hot-path compile flags to the upstream source tree."""
+from pathlib import Path
+import sys
+
+OLD = """# Optimize the interpreter and pixel loops for speed without changing IEEE
+# arithmetic or guest memory ordering. Keep the remaining core size-oriented.
+set_source_files_properties(
+  Core/MIPS/MIPS.cpp Core/MIPS/MIPSInt.cpp Core/MIPS/MIPSIntVFPU.cpp
+  Core/MIPS/MIPSTables.cpp GPU/Software/Rasterizer.cpp
+  GPU/Software/Sampler.cpp GPU/Software/TransformUnit.cpp
+  PROPERTIES COMPILE_FLAGS "-O3")
+"""
+
+NEW = """# Optimize hot CPU dispatch, guest-memory, GE, vertex, and rasterizer paths.
+# Keep IEEE arithmetic and guest memory ordering unchanged; keep other code size-oriented.
+set_source_files_properties(
+  Core/MIPS/MIPS.cpp Core/MIPS/MIPSInt.cpp Core/MIPS/MIPSIntVFPU.cpp
+  Core/MIPS/MIPSTables.cpp Core/MemMapFunctions.cpp Core/CoreTiming.cpp
+  Core/HLE/sceGe.cpp GPU/Common/DrawEngineCommon.cpp
+  GPU/Common/VertexDecoderCommon.cpp GPU/Software/Clipper.cpp
+  GPU/Software/Lighting.cpp GPU/Software/Rasterizer.cpp
+  GPU/Software/Sampler.cpp GPU/Software/TransformUnit.cpp
+  PROPERTIES COMPILE_FLAGS "-O3")
+"""
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("usage: apply_hotpath_patch.py SOURCE_DIR", file=sys.stderr)
+        return 2
+    root = Path(sys.argv[1]).resolve()
+    targets = (root / "Wii/Build.cmake", root / "Wii/tests/HostBuild.cmake")
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        count = text.count(OLD)
+        if count != 1:
+            raise SystemExit(f"Expected exactly one optimization block in {path}; found {count}")
+        path.write_text(text.replace(OLD, NEW, 1), encoding="utf-8")
+        print(f"Updated {path.relative_to(root)}")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
