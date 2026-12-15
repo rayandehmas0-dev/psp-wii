@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the pinned Wii hot-path compile flags to the upstream source tree."""
+"""Apply deterministic Wii-specific source and hot-path patches."""
 from pathlib import Path
 import sys
 
@@ -24,11 +24,30 @@ set_source_files_properties(
   PROPERTIES COMPILE_FLAGS "-O3")
 """
 
+def patch_texture_scaler(root: Path) -> None:
+    path = root / "GPU/Common/TextureScalerCommon.cpp"
+    source = path.read_text(encoding="utf-8")
+    if "#include <functional>" in source:
+        print("TextureScalerCommon.cpp already includes <functional>")
+        return
+    anchor = "#include <cstring>\n"
+    count = source.count(anchor)
+    if count != 1:
+        raise SystemExit(
+            f"Expected exactly one <cstring> include in {path}; found {count}"
+        )
+    path.write_text(
+        source.replace(anchor, anchor + "#include <functional>\n", 1),
+        encoding="utf-8",
+    )
+    print("Added the required <functional> header to GPU/Common/TextureScalerCommon.cpp")
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: apply_hotpath_patch.py SOURCE_DIR", file=sys.stderr)
         return 2
     root = Path(sys.argv[1]).resolve()
+    patch_texture_scaler(root)
     targets = (root / "Wii/Build.cmake", root / "Wii/tests/HostBuild.cmake")
     build_cmake = targets[0]
     build_text = build_cmake.read_text(encoding="utf-8")
@@ -36,7 +55,7 @@ def main() -> int:
   -DSHARED_ZLIB -D_GNU_SOURCE -DWORDS_BIGENDIAN)
 """
     platform_replacement = platform_block + """# Load PPSSPP platform and architecture feature macros for every translation unit.
-add_compile_options(-include \"${CMAKE_SOURCE_DIR}/ppsspp_config.h\")
+add_compile_options(-include "${CMAKE_SOURCE_DIR}/ppsspp_config.h")
 """
     platform_count = build_text.count(platform_block)
     if platform_count != 1:
