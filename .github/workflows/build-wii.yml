@@ -63,6 +63,8 @@ jobs:
           git -C source checkout --detach d9c9bfebd4a84a94ad167e681be14605a9187d51
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/test_psp_library.py" source
           python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
           git -C source diff --check
           git -C source diff --stat
@@ -140,10 +142,15 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          mkdir -p package/apps/ppsspp-wii
+          mkdir -p package/apps/ppsspp-wii package/psp/games package/psp/PSP/SAVEDATA package/psp/PSP/SYSTEM package/psp/PSP/TEXTURES package/psp/system
           cp build-wii/boot.dol package/apps/ppsspp-wii/boot.dol
-          cp profiles/wii.ini package/apps/ppsspp-wii/wii.ini
+          cp profiles/wii.ini package/psp/system/wii.ini
           cp -a source/assets package/apps/ppsspp-wii/assets
+          printf 'Place owned PSP ISO, CSO, or PBP game images in this folder.\\n' > package/psp/games/README.txt
+          printf 'Native PSP/PPSSPP savedata folder.\\n' > package/psp/PSP/SAVEDATA/README.txt
+          printf 'PPSSPP texture replacement/mod files belong here.\\n' > package/psp/PSP/TEXTURES/README.txt
+          printf 'PSP system data folder; only use lawful files from your own PSP.\\n' > package/psp/PSP/SYSTEM/README.txt
+          printf 'PPSSPP Wii settings: wii.ini and ppsspp.ini.\\n' > package/psp/system/README.txt
           cat > package/apps/ppsspp-wii/meta.xml <<'XML'
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
           <app version="1">
@@ -156,16 +163,20 @@ jobs:
           </app>
           XML
           cat > package/INSTALL.txt <<'TXT'
-          Extract the apps folder to the root of a FAT32 SD card or USB device.
+          Extract both apps/ and psp/ folders to the root of a FAT32 SD card or USB device.
           Launch PPSSPP4Wii from the Homebrew Channel.
-          Place PSP ISO/CSO files in USB:/Disks or SD:/Disks.
+          Place PSP ISO, CSO, or PBP images in <device>:/psp/games/.
+          PSP savedata: <device>:/psp/PSP/SAVEDATA/.
+          Texture replacement mods: <device>:/psp/PSP/TEXTURES/.
+          PSP system data: <device>:/psp/PSP/SYSTEM/.
+          Emulator settings: <device>:/psp/system/wii.ini and ppsspp.ini.
           Keep a backup of your previous boot.dol.
           Host regression checks and DOL structural validation do not prove real-Wii compatibility or FPS.
           TXT
           cp build-wii/boot.dol package/boot.dol
           sha256sum package/boot.dol > package/SHA256SUMS.txt
-          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\nOptimization script: tools/apply_hotpath_patch.py\n' > package/BUILD-INFO.txt
-          (cd package && zip -qr ../PPSSPP4Wii-Wii-Package.zip apps INSTALL.txt SHA256SUMS.txt BUILD-INFO.txt)
+          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\\nOptimization script: tools/apply_hotpath_patch.py\\nPSP library patch: tools/apply_psp_library_patch.py\\n' > package/BUILD-INFO.txt
+          (cd package && zip -qr ../PPSSPP4Wii-Wii-Package.zip apps psp INSTALL.txt SHA256SUMS.txt BUILD-INFO.txt)
           sha256sum build-wii/boot.dol PPSSPP4Wii-Wii-Package.zip
 
       - name: Upload build artifact
