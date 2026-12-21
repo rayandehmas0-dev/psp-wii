@@ -42,11 +42,95 @@ def patch_texture_scaler(root: Path) -> None:
     )
     print("Added the required <functional> header to GPU/Common/TextureScalerCommon.cpp")
 
+def replace_exact(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source and old not in source:
+        print(f"{label} already patched")
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one target for {label} in {path}; found {count}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+    print(f"Applied {label}")
+
+
+def patch_ecdsa_output_overrun(root: Path) -> None:
+    path = root / "ext/libkirk/ec.c"
+    old = """  memcpy(outR,R+1,0x20);
+  memcpy(outS,S+1,0x20);"""
+    new = """  // ECDSA_SIG stores 20-byte R and S fields; R and S each hold
+  // one leading zero plus exactly 20 payload bytes.
+  memcpy(outR, R + 1, sizeof(((ECDSA_SIG *)0)->r));
+  memcpy(outS, S + 1, sizeof(((ECDSA_SIG *)0)->s));"""
+    replace_exact(path, old, new, "20-byte KIRK ECDSA output bounds")
+
+
+def patch_legacy_display_list_overrun(root: Path) -> None:
+    path = root / "GPU/GPUCommon.cpp"
+    source = path.read_text(encoding="utf-8")
+    needle = "memcpy(&dls[i], &oldDL, sizeof(DisplayList));"
+    if "dls[i] = DisplayList{};" in source and needle not in source:
+        print("ABI-safe legacy DisplayList v1 restore already patched")
+        return
+    if source.count(needle) != 1:
+        raise SystemExit(
+            f"Expected exactly one current-size legacy DisplayList copy in {path}; "
+            f"found {source.count(needle)}"
+        )
+
+    copy_at = source.index(needle)
+    comment = "// On 32-bit, they're the same, on 64-bit oldDL is bigger."
+    comment_at = source.rfind(comment, 0, copy_at)
+    line_start = source.rfind("\n", 0, comment_at) + 1 if comment_at >= 0 else source.rfind("\n", 0, copy_at) + 1
+    end_marker = "dls[i].stackAddr = 0;"
+    marker_at = source.index(end_marker, copy_at)
+    line_end = source.find("\n", marker_at)
+    if line_end < 0:
+        line_end = len(source)
+    else:
+        line_end += 1
+
+    indent = source[line_start:copy_at] if comment_at < 0 else source[line_start:comment_at]
+    body = [
+        "// Rebuild the legacy v1 state field-by-field. Never read the current",
+        "// structure size from an older, potentially smaller serialized layout.",
+        "dls[i] = DisplayList{};",
+        "dls[i].id = oldDL.id;",
+        "dls[i].startpc = oldDL.startpc;",
+        "dls[i].pc = oldDL.pc;",
+        "dls[i].stall = oldDL.stall;",
+        "dls[i].state = oldDL.state;",
+        "dls[i].signal = oldDL.signal;",
+        "dls[i].subIntrBase = oldDL.subIntrBase;",
+        "dls[i].subIntrToken = oldDL.subIntrToken;",
+        "for (unsigned entry = 0; entry < 32; ++entry) {",
+        "\tdls[i].stack[entry] = oldDL.stack[entry];",
+        "}",
+        "dls[i].stackptr = oldDL.stackptr;",
+        "dls[i].interrupted = oldDL.interrupted;",
+        "dls[i].waitTicks = oldDL.waitTicks;",
+        "dls[i].interruptsEnabled = oldDL.interruptsEnabled;",
+        "dls[i].pendingInterrupt = oldDL.pendingInterrupt;",
+        "dls[i].started = oldDL.started;",
+        "// contextPtr was a process pointer in the old save-state layout.",
+        "// It cannot be restored as a valid pointer in this process.",
+        "dls[i].context = 0;",
+        "dls[i].offsetAddr = oldDL.offsetAddr;",
+        "dls[i].bboxResult = oldDL.bboxResult;",
+        "// stackAddr and padding stay zero from value initialization.",
+    ]
+    updated = indent + ("\n" + indent).join(body) + "\n"
+    path.write_text(source[:line_start] + updated + source[line_end:], encoding="utf-8")
+    print("Applied ABI-safe legacy DisplayList v1 restore")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: apply_hotpath_patch.py SOURCE_DIR", file=sys.stderr)
         return 2
     root = Path(sys.argv[1]).resolve()
+    patch_ecdsa_output_overrun(root)
+    patch_legacy_display_list_overrun(root)
     patch_texture_scaler(root)
     targets = (root / "Wii/Build.cmake", root / "Wii/tests/HostBuild.cmake")
     build_cmake = targets[0]
