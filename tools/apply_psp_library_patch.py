@@ -146,7 +146,6 @@ def main() -> int:
         '  File::CreateFullPath(pspRoot + "PSP/TEXTURES/");\n'
         '  g_Config.memStickDirectory = pspRoot;')
     replace_once(main_cpp, 'Wii::MountStorage(sourceDevice);\n     view.rootReadable=', 'Wii::MountStorage(sourceDevice);\n     File::CreateFullPath(directory);\n     view.rootReadable=')
-        'else if(games.empty()) view.status="Scan complete: no .iso/.cso/.pbp names in this folder tree."; ')
     # The source line has no trailing whitespace in some upstream formatting variants.
     text = main_cpp.read_text(encoding="utf-8")
     old_status = 'else if(games.empty()) view.status="Scan complete: no .iso/.cso names in this folder tree.";'
