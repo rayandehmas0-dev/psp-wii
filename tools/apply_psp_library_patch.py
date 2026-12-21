@@ -34,7 +34,7 @@ def replace_function(path: Path, start: str, end: str, replacement: str) -> None
 
 IS_DISC = r'''bool IsDiscFilename(const std::string &name) {
   const size_t dot = name.find_last_of('.');
-  if (dot == std::string::npos || name.size() - dot != 4) return false;
+  if (dot == std::string::npos || dot == 0 || name.size() - dot != 4) return false;
   const unsigned char a = FoldASCII(static_cast<unsigned char>(name[dot + 1]));
   const unsigned char b = FoldASCII(static_cast<unsigned char>(name[dot + 2]));
   const unsigned char c = FoldASCII(static_cast<unsigned char>(name[dot + 3]));
