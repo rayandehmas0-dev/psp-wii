@@ -2,7 +2,7 @@ name: PPSSPP4Wii Original Wii Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, engineering/wii-backend-audit]
   workflow_dispatch:
 
 permissions:
