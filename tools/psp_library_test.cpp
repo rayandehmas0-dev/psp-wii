@@ -32,7 +32,7 @@ static std::vector<unsigned char> makeISO() {
   return bytes;
 }
 static std::vector<unsigned char> makeCSO() {
-  std::vector<unsigned char> bytes(32, 0);
+  std::vector<unsigned char> bytes(40, 0);
   memcpy(bytes.data(), "CISO", 4);
   put32(bytes.data() + 4, 24);
   put32(bytes.data() + 8, 2048);
