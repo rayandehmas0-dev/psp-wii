@@ -137,7 +137,6 @@ def main() -> int:
 
     menu = root / "Wii/Menu.cpp"
     replace_once(menu, "Find searches this device for ISO/CSO.", "Find searches this device for ISO/CSO/PBP.")
-    replace_once(menu, 'if (g.size)', 'if (g.size)')  # Assert the expected menu source is present.
     main_cpp = root / "Wii/Main.cpp"
     replace_once(main_cpp, 'static std::string selectedImage;', 'static std::string selectedImage;\nstatic std::string pspRoot;\nstatic std::string wiiSettingsPath;')
     replace_once(main_cpp, 'g_Config.memStickDirectory = root + "memstick/";',
@@ -147,7 +146,6 @@ def main() -> int:
         '  File::CreateFullPath(pspRoot + "PSP/TEXTURES/");\n'
         '  g_Config.memStickDirectory = pspRoot;')
     replace_once(main_cpp, 'Wii::MountStorage(sourceDevice);\n     view.rootReadable=', 'Wii::MountStorage(sourceDevice);\n     File::CreateFullPath(directory);\n     view.rootReadable=')
-    replace_once(main_cpp, 'else if(games.empty()) view.status="Scan complete: no .iso/.cso names in this folder tree."; ',
         'else if(games.empty()) view.status="Scan complete: no .iso/.cso/.pbp names in this folder tree."; ')
     # The source line has no trailing whitespace in some upstream formatting variants.
     text = main_cpp.read_text(encoding="utf-8")
@@ -175,9 +173,11 @@ def main() -> int:
     replace_once(main_cpp, 'g_Config.Load((root + "ppsspp.ini").c_str());',
         'g_Config.Load((systemRoot + "ppsspp.ini").c_str());')
     text = main_cpp.read_text(encoding="utf-8")
-    count = text.count('Wii::SaveSettings(root+"wii.ini")')
+    import re
+    text, count = re.subn(
+        r'Wii::SaveSettings\(root\s*\+\s*"wii\.ini"\)',
+        'Wii::SaveSettings(wiiSettingsPath)', text)
     if count:
-        text = text.replace('Wii::SaveSettings(root+"wii.ini")', 'Wii::SaveSettings(wiiSettingsPath)')
         main_cpp.write_text(text, encoding="utf-8")
         print(f"Moved {count} Wii settings save call(s) to psp/system")
     elif 'Wii::SaveSettings(wiiSettingsPath)' not in text:
