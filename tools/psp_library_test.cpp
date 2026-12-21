@@ -60,6 +60,7 @@ int main() {
   assert(Wii::IsDiscFilename("game.ISO"));
   assert(!Wii::IsDiscFilename("game.pbp.bak"));
   assert(!Wii::IsDiscFilename(".pbp"));
+  assert(!Wii::IsDiscFilename(".iso"));
 
   std::string error;
   Wii::ScanReport report;
