@@ -9,7 +9,7 @@ This repository builds a native Nintendo Wii Homebrew Channel executable from th
 - Target: original Nintendo Wii (Broadway / Hollywood), not Wii U-only software.
 - SDK: devkitPPC + libogc2 + Wii portlibs.
 
-The build applies `tools/apply_hotpath_patch.py` to the pinned upstream source. It compiles selected MIPS interpreter, guest memory, GE, vertex, lighting, clipping and rasterizer translation units with `-O3`, while keeping IEEE arithmetic and guest memory ordering unchanged. It compiles selected MIPS interpreter, guest memory, GE, vertex, lighting, clipping and rasterizer units with `-O3`, while keeping IEEE arithmetic and guest memory ordering unchanged.
+The build applies `tools/apply_hotpath_patch.py` and `tools/apply_psp_library_patch.py` to the pinned upstream source. Selected interpreter, guest-memory, GE, vertex, lighting, clipping and rasterizer translation units are compiled with `-O3`, while IEEE arithmetic and guest-memory ordering are preserved. The PSP library patch adds `.PBP` discovery and a bounds-checked PBP section-offset preflight, and changes the browser's default library folder to `psp/games/`.
 
 ## Conservative build options
 
@@ -30,11 +30,18 @@ Extract the release ZIP to the root of a FAT32 SD card or USB device. It creates
 
 ```
 apps/ppsspp-wii/boot.dol
-apps/ppsspp-wii/wii.ini
 apps/ppsspp-wii/assets/
+psp/games/
+psp/PSP/SAVEDATA/
+psp/PSP/SYSTEM/
+psp/PSP/TEXTURES/
+psp/system/wii.ini
+psp/system/ppsspp.ini
 ```
 
-Put PSP ISO/CSO files in `USB:/Disks` or `SD:/Disks`. Keep the original DOL as a backup until the new build has been tested on a real Wii.
+Copy both `apps/` and `psp/` to the root of the FAT32 SD/USB device. The browser searches recursively under `<device>:/psp/games/` for `.iso`, `.cso`, and `.pbp` images. The PSP-compatible storage layout is preserved: savedata goes in `psp/PSP/SAVEDATA/`, texture replacement files in `psp/PSP/TEXTURES/`, and PSP system data in `psp/PSP/SYSTEM/`. Emulator-specific options are stored in `psp/system/wii.ini` and `psp/system/ppsspp.ini`.
+
+PBP support here includes filename discovery and structural preflight of the eight section offsets before the upstream PPSSPP loader receives the file. It does not, by itself, prove that every PBP subtype or protected PSN package can run. Keep the original DOL as a backup until the new build has been tested on a real Wii.
 
 ## Performance notes
 
