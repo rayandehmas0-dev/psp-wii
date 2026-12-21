@@ -67,39 +67,61 @@ def patch_ecdsa_output_overrun(root: Path) -> None:
 
 def patch_legacy_display_list_overrun(root: Path) -> None:
     path = root / "GPU/GPUCommon.cpp"
-    old = """            memcpy(&dls[i], &oldDL, sizeof(DisplayList));
-            // Fix the other fields.  Let's hope context wasn't important, it was a pointer.
-            dls[i].context = 0;
-            dls[i].offsetAddr = oldDL.offsetAddr;
-            dls[i].bboxResult = oldDL.bboxResult;
-            dls[i].stackAddr = 0;"""
-    new = """            // The legacy v1 layout is not guaranteed to have the same size
-            // as the current DisplayList on every ABI. Rebuild it field by
-            // field instead of reading sizeof(DisplayList) bytes from oldDL.
-            dls[i] = DisplayList{};
-            dls[i].id = oldDL.id;
-            dls[i].startpc = oldDL.startpc;
-            dls[i].pc = oldDL.pc;
-            dls[i].stall = oldDL.stall;
-            dls[i].state = oldDL.state;
-            dls[i].signal = oldDL.signal;
-            dls[i].subIntrBase = oldDL.subIntrBase;
-            dls[i].subIntrToken = oldDL.subIntrToken;
-            for (unsigned entry = 0; entry < 32; ++entry)
-                dls[i].stack[entry] = oldDL.stack[entry];
-            dls[i].stackptr = oldDL.stackptr;
-            dls[i].interrupted = oldDL.interrupted;
-            dls[i].waitTicks = oldDL.waitTicks;
-            dls[i].interruptsEnabled = oldDL.interruptsEnabled;
-            dls[i].pendingInterrupt = oldDL.pendingInterrupt;
-            dls[i].started = oldDL.started;
-            // contextPtr was a process pointer in the old save-state layout.
-            // It cannot be restored as a valid pointer in this process.
-            dls[i].context = 0;
-            dls[i].offsetAddr = oldDL.offsetAddr;
-            dls[i].bboxResult = oldDL.bboxResult;
-            // stackAddr and padding remain zero from value initialization."""
-    replace_exact(path, old, new, "ABI-safe legacy DisplayList v1 restore")
+    source = path.read_text(encoding="utf-8")
+    needle = "memcpy(&dls[i], &oldDL, sizeof(DisplayList));"
+    if "dls[i] = DisplayList{};" in source and needle not in source:
+        print("ABI-safe legacy DisplayList v1 restore already patched")
+        return
+    if source.count(needle) != 1:
+        raise SystemExit(
+            f"Expected exactly one current-size legacy DisplayList copy in {path}; "
+            f"found {source.count(needle)}"
+        )
+
+    copy_at = source.index(needle)
+    comment = "// On 32-bit, they're the same, on 64-bit oldDL is bigger."
+    comment_at = source.rfind(comment, 0, copy_at)
+    line_start = source.rfind("\n", 0, comment_at) + 1 if comment_at >= 0 else source.rfind("\n", 0, copy_at) + 1
+    end_marker = "dls[i].stackAddr = 0;"
+    marker_at = source.index(end_marker, copy_at)
+    line_end = source.find("\n", marker_at)
+    if line_end < 0:
+        line_end = len(source)
+    else:
+        line_end += 1
+
+    indent = source[line_start:copy_at] if comment_at < 0 else source[line_start:comment_at]
+    body = [
+        "// Rebuild the legacy v1 state field-by-field. Never read the current",
+        "// structure size from an older, potentially smaller serialized layout.",
+        "dls[i] = DisplayList{};",
+        "dls[i].id = oldDL.id;",
+        "dls[i].startpc = oldDL.startpc;",
+        "dls[i].pc = oldDL.pc;",
+        "dls[i].stall = oldDL.stall;",
+        "dls[i].state = oldDL.state;",
+        "dls[i].signal = oldDL.signal;",
+        "dls[i].subIntrBase = oldDL.subIntrBase;",
+        "dls[i].subIntrToken = oldDL.subIntrToken;",
+        "for (unsigned entry = 0; entry < 32; ++entry) {",
+        "\tdls[i].stack[entry] = oldDL.stack[entry];",
+        "}",
+        "dls[i].stackptr = oldDL.stackptr;",
+        "dls[i].interrupted = oldDL.interrupted;",
+        "dls[i].waitTicks = oldDL.waitTicks;",
+        "dls[i].interruptsEnabled = oldDL.interruptsEnabled;",
+        "dls[i].pendingInterrupt = oldDL.pendingInterrupt;",
+        "dls[i].started = oldDL.started;",
+        "// contextPtr was a process pointer in the old save-state layout.",
+        "// It cannot be restored as a valid pointer in this process.",
+        "dls[i].context = 0;",
+        "dls[i].offsetAddr = oldDL.offsetAddr;",
+        "dls[i].bboxResult = oldDL.bboxResult;",
+        "// stackAddr and padding stay zero from value initialization.",
+    ]
+    updated = indent + ("\n" + indent).join(body) + "\n"
+    path.write_text(source[:line_start] + updated + source[line_end:], encoding="utf-8")
+    print("Applied ABI-safe legacy DisplayList v1 restore")
 
 
 def main() -> int:
