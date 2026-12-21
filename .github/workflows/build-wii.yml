@@ -146,11 +146,21 @@ jobs:
           cp build-wii/boot.dol package/apps/ppsspp-wii/boot.dol
           cp profiles/wii.ini package/psp/system/wii.ini
           cp -a source/assets package/apps/ppsspp-wii/assets
-          printf 'Place owned PSP ISO, CSO, or PBP game images in this folder.\\n' > package/psp/games/README.txt
-          printf 'Native PSP/PPSSPP savedata folder.\\n' > package/psp/PSP/SAVEDATA/README.txt
-          printf 'PPSSPP texture replacement/mod files belong here.\\n' > package/psp/PSP/TEXTURES/README.txt
-          printf 'PSP system data folder; only use lawful files from your own PSP.\\n' > package/psp/PSP/SYSTEM/README.txt
-          printf 'PPSSPP Wii settings: wii.ini and ppsspp.ini.\\n' > package/psp/system/README.txt
+          cat > package/psp/games/README.txt <<'TXT'
+          Place owned PSP ISO, CSO, or PBP game images in this folder.
+          TXT
+          cat > package/psp/PSP/SAVEDATA/README.txt <<'TXT'
+          Native PSP/PPSSPP savedata folder.
+          TXT
+          cat > package/psp/PSP/TEXTURES/README.txt <<'TXT'
+          PPSSPP texture replacement/mod files belong here.
+          TXT
+          cat > package/psp/PSP/SYSTEM/README.txt <<'TXT'
+          PSP system data folder; use lawful files from your own PSP.
+          TXT
+          cat > package/psp/system/README.txt <<'TXT'
+          PPSSPP Wii settings: wii.ini and ppsspp.ini.
+          TXT
           cat > package/apps/ppsspp-wii/meta.xml <<'XML'
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
           <app version="1">
@@ -174,8 +184,12 @@ jobs:
           Host regression checks and DOL structural validation do not prove real-Wii compatibility or FPS.
           TXT
           cp build-wii/boot.dol package/boot.dol
-          sha256sum package/boot.dol > package/SHA256SUMS.txt
-          printf 'Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51\\nOptimization script: tools/apply_hotpath_patch.py\\nPSP library patch: tools/apply_psp_library_patch.py\\n' > package/BUILD-INFO.txt
+          (cd package && sha256sum apps/ppsspp-wii/boot.dol > SHA256SUMS.txt)
+          cat > package/BUILD-INFO.txt <<'TXT'
+          Upstream commit: d9c9bfebd4a84a94ad167e681be14605a9187d51
+          Optimization script: tools/apply_hotpath_patch.py
+          PSP library patch: tools/apply_psp_library_patch.py
+          TXT
           (cd package && zip -qr ../PPSSPP4Wii-Wii-Package.zip apps psp INSTALL.txt SHA256SUMS.txt BUILD-INFO.txt)
           sha256sum build-wii/boot.dol PPSSPP4Wii-Wii-Package.zip
 
