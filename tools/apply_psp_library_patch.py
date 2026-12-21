@@ -44,11 +44,7 @@ IS_DISC = r'''bool IsDiscFilename(const std::string &name) {
 }
 '''
 
-PROBE_DISC = r'''static uint32_t LE32(const unsigned char *p) {
-  return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
-}
-
-static bool ProbePBP(FILE *file, const unsigned char *header, std::string *error) {
+PROBE_DISC = r'''static bool ProbePBP(FILE *file, const unsigned char *header, std::string *error) {
   if (memcmp(header, "\0PBP", 4) != 0) {
     *error = "Not a PBP executable";
     return false;
