@@ -63,6 +63,7 @@ jobs:
           git -C source checkout --detach d9c9bfebd4a84a94ad167e681be14605a9187d51
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
           git -C source diff --check
           git -C source diff --stat
 
