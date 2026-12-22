@@ -57,7 +57,7 @@ int main() {
 
   // All MIPS variable shifts must mask the count to five bits before
   // using PowerPC's variable-shift instructions.
-  const variableShifts[] = {
+  const uint32_t variableShifts[] = {
     R(12, 13, 14, 0, 4),  // sllv
     R(12, 13, 14, 0, 6),  // srlv
     R(12, 13, 14, 0, 7),  // srav
