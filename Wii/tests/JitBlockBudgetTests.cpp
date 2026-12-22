@@ -24,8 +24,9 @@ int main() {
   assert(SafeBlockBudget(-1, 100, false, false, false, false, 1000, ticks) == 0);
 
   // The budget is capped at the emitter's hard block limit.
-  assert(SafeBlockBudget(10000, 0, false, false, false, false, 100000, ticks) ==
-         Wii::Jit::kMaxBlockInstructions);
+  const auto alwaysWithinDeadline = [](int) -> uint64_t { return 0; };
+  assert(SafeBlockBudget(10000, 0, false, false, false, false, 100000,
+                         alwaysWithinDeadline) == Wii::Jit::kMaxBlockInstructions);
 
   puts("PASS: JIT block budget respects downcount, CoreTiming deadline, stop polling, delay slots, tracing, and debug boundaries.");
 }
