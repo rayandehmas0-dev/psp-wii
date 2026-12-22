@@ -70,11 +70,10 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   const uint32_t uimm = op & 0xffffu;
 
   // Immediate arithmetic and bitwise operations.
-  if (primary == 8 || primary == 9 || primary == 12 ||
-      primary == 13 || primary == 14) {
+  if (primary == 9 || primary == 12 || primary == 13 || primary == 14) {
     LoadGuestRegister(words, count, rs, 4);
-    if (primary == 8 || primary == 9)
-      Append(words, count, DForm(14, 6, 4, simm));  // addi
+    if (primary == 9)
+      Append(words, count, DForm(14, 6, 4, simm));  // addiu
     else if (primary == 12)
       Append(words, count, DForm(28, 4, 6, int32_t(uimm)));  // andi.
     else if (primary == 13)
@@ -129,9 +128,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       StoreGuestRegister(words, count, rd, 6);
       return true;
 
-    case 32:  // add (matches this port's current interpreter semantics)
     case 33:  // addu
-    case 34:  // sub (matches this port's current interpreter semantics)
     case 35:  // subu
     case 36:  // and
     case 37:  // or
@@ -142,11 +139,9 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       LoadGuestRegister(words, count, rs, 4);
       LoadGuestRegister(words, count, rt, 5);
       switch (fn) {
-        case 32:
         case 33:
           Append(words, count, XFormArithmetic(6, 4, 5, 266));
           break;
-        case 34:
         case 35:
           // subf r6,r5,r4 computes r4-r5.
           Append(words, count, XFormArithmetic(6, 5, 4, 40));
