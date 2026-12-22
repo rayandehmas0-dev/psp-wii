@@ -12,27 +12,32 @@ shows three separate paths:
 2. `GE_CMD_PRIM` validates guest geometry, then calls
    `drawEngine_->transformUnit.SubmitPrimitive()`. The primitive is marked
    dirty for the software framebuffer path.
-3. `Wii::GXPresent()` is called by `Wii/Video.cpp` to present the completed
+3. `Clipper::ProcessRect()` tries `Rasterizer::TryDrawSprite()` before
+   expanding a rectangle into software triangles. For a restricted set of
+   large, axis-aligned, non-feedback sprite states, the Wii path calls
+   `Wii::GXSprite()`. That path submits a GX textured rectangle, waits for GX,
+   reads the EFB result back, and copies the pixels into the guest framebuffer.
+   Unsupported sprite states fall back to the software pixel pipeline.
+4. `Wii::GXPresent()` is called by `Wii/Video.cpp` to present the completed
    guest framebuffer. It uploads the 480x272 guest image to GX and copies the
-   EFB to the Wii XFB. This is scanout acceleration, not GE primitive
-   execution.
-
-`Wii::GXSprite()` contains a hardware sprite path in `Wii/GXRender.cpp`,
-but a repository-wide GitHub code search at the pinned source revision found
-no call sites. It is therefore not evidence of an active GE-to-GX drawing
-backend.
+   EFB to the Wii XFB. This is scanout acceleration, separate from GE drawing.
 
 ## Current status of obstacle 2
 
-**Not solved.** PSP GE geometry, transforms, and rasterization still flow
-through the software GPU. GX currently handles framebuffer presentation and
-contains an isolated sprite experiment, not the complete PSP GE command
-pipeline.
+**Partially solved.** There is a real but narrow GE-to-GX sprite path:
+`Clipper::ProcessRect → Rasterizer::TryDrawSprite → Wii::GXSprite`. It
+handles selected large rectangle/sprite draws and falls back to software for
+unsupported states. However, general PSP GE geometry still flows through the
+software GPU: `GE_CMD_PRIM` calls `TransformUnit::SubmitPrimitive`, then
+`Clipper` and `Rasterizer` process triangles, lines, and points on the CPU.
+The sprite path also performs a synchronous EFB readback to guest memory, so
+its net speed benefit must be measured rather than assumed.
 
 ## Safe implementation sequence
 
-1. Add a narrow GX primitive path for a precisely defined subset (initially
-   untextured, opaque, non-blended triangles with supported vertex formats).
+1. Extend the existing sprite bridge into a narrow GX triangle path for a
+   precisely defined subset (initially untextured, opaque, non-blended
+   triangles with supported vertex formats).
 2. Preserve the software transform/rasterizer as the mandatory fallback for
    every unsupported state.
 3. Add differential framebuffer tests: run identical GE command lists through
@@ -55,6 +60,11 @@ pipeline.
 ## Source locations inspected
 
 - `GPU/Software/SoftGpu.cpp`: GE command loop and `GE_CMD_PRIM`.
-- `Wii/GXRender.cpp`: GX initialization, sprite experiment, and scanout.
+- `GPU/Software/TransformUnit.cpp`: vertex transformation and primitive
+  submission.
+- `GPU/Software/Clipper.cpp`: rectangle and triangle clipping.
+- `GPU/Software/Rasterizer.cpp`: sprite eligibility and the active
+  `Wii::GXSprite()` call site.
+- `Wii/GXRender.cpp`: GX sprite execution and framebuffer scanout.
 - `Wii/Video.cpp`: call site for `GXPresent()`.
 - `Wii/GXBridge.h`: public GX presentation/sprite API.
