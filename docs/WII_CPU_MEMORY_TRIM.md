@@ -10,7 +10,7 @@
   scratch if the heap crosses the existing pressure threshold.
 - The performance profile continues to disable logging, the overlay, CPU
   profiling, and diagnostic trace by default.
-- The Broadway emitter uses a fixed 544-byte stack staging buffer during
+- The Broadway emitter uses a fixed 672-byte stack staging buffer during
   compilation and has no heap allocation or persistent code cache in this
   first stage.
 
