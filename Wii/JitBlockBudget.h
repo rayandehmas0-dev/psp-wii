@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "Wii/PowerPCJitEmitter.h"
 #include <cstddef>
 #include <cstdint>
 
