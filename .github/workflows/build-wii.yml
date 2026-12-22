@@ -2,7 +2,9 @@ name: PPSSPP4Wii Original Wii Build
 
 on:
   push:
-    branches: [main, engineering/wii-backend-audit]
+    branches: [main, engineering/wii-backend-audit, engineering/broadway-jit-stage1]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -65,6 +67,8 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_pbp_reader_safety_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
+          python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_psp_library.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_pbp_reader_safety.py" source
           python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
