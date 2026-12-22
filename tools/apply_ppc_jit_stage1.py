@@ -30,6 +30,27 @@ def main() -> int:
             shutil.copyfile(origin, destination)
             print(f"Installed: {destination.relative_to(source)}")
 
+    # Shared policy and its host test live in the repository tree, while the
+    # emitter implementation is copied from the stage-one payload above.
+    repo_root = Path(__file__).resolve().parent.parent
+    auxiliary = (
+        (repo_root / "Wii/JitBlockBudget.h", source / "Wii/JitBlockBudget.h"),
+        (repo_root / "Wii/tests/JitBlockBudgetTests.cpp",
+         source / "Wii/tests/JitBlockBudgetTests.cpp"),
+    )
+    for origin, destination in auxiliary:
+        if not origin.is_file():
+            raise SystemExit(f"Missing JIT budget test source: {origin}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        data = origin.read_bytes()
+        if destination.exists():
+            if destination.read_bytes() != data:
+                raise SystemExit(f"Refusing to overwrite different upstream file: {destination}")
+            print(f"Already installed: {destination.relative_to(source)}")
+        else:
+            shutil.copyfile(origin, destination)
+            print(f"Installed: {destination.relative_to(source)}")
+
     manifest = source / "Wii/Sources.cmake"
     text = manifest.read_text(encoding="utf-8")
     marker = "  Wii/Runtime.cpp\n"
