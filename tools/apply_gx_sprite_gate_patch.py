@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Keep the Wii GX sprite fast path aligned with GXSprite's actual state support."""
+from pathlib import Path
+import shutil
+import sys
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: apply_gx_sprite_gate_patch.py UPSTREAM_SOURCE_DIR")
+
+    source = Path(sys.argv[1]).resolve()
+    repo_root = Path(__file__).resolve().parent.parent
+    origin = repo_root / "Wii/GXSpriteEligibility.h"
+    destination = source / "Wii/GXSpriteEligibility.h"
+    if not origin.is_file():
+        raise SystemExit(f"Missing GX sprite eligibility header: {origin}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    data = origin.read_bytes()
+    if destination.exists():
+        if destination.read_bytes() != data:
+            raise SystemExit(f"Refusing to overwrite different file: {destination}")
+    else:
+        shutil.copyfile(origin, destination)
+
+    test_origin = repo_root / "Wii/tests/GXSpriteEligibilityTests.cpp"
+    test_destination = source / "Wii/tests/GXSpriteEligibilityTests.cpp"
+    test_destination.parent.mkdir(parents=True, exist_ok=True)
+    if not test_origin.is_file():
+        raise SystemExit(f"Missing GX sprite eligibility test: {test_origin}")
+    test_data = test_origin.read_bytes()
+    if test_destination.exists():
+        if test_destination.read_bytes() != test_data:
+            raise SystemExit(f"Refusing to overwrite different file: {test_destination}")
+    else:
+        shutil.copyfile(test_origin, test_destination)
+
+    rasterizer = source / "GPU/Software/Rasterizer.cpp"
+    text = rasterizer.read_text(encoding="utf-8")
+    include = '#include "Wii/GXSpriteEligibility.h"\n'
+    include_anchor = '#include "Wii/GXBridge.h"\n'
+    if include not in text:
+        if text.count(include_anchor) != 1:
+            raise SystemExit("Expected exactly one Wii/GXBridge.h include anchor")
+        text = text.replace(include_anchor, include_anchor + include, 1)
+
+    old = """  const bool standardBlend=blend&&gstate.getBlendEq()==GE_BLENDMODE_MUL_AND_ADD&&
+    gstate.getBlendFuncA()==GE_SRCBLEND_SRCALPHA&&gstate.getBlendFuncB()==GE_DSTBLEND_INVSRCALPHA;
+  const bool secondary=br.color1.x||br.color1.y||br.color1.z;
+  const bool gxState=!gstate.isDepthTestEnabled()&&!gstate.isStencilTestEnabled()&&
+    (!blend||(standardBlend&&!gstate.isLogicOpEnabled()&&!gstate.isColorDoublingEnabled()&&!secondary));
+"""
+    new = """  const bool secondary=br.color1.x||br.color1.y||br.color1.z;
+  const bool gxState=Wii::GXSpriteStateEligible(textured,
+    gstate.isDepthTestEnabled(),gstate.isStencilTestEnabled(),blend);
+"""
+    if new not in text:
+        if text.count(old) != 1:
+            raise SystemExit("Expected exactly one GX sprite state gate anchor")
+        text = text.replace(old, new, 1)
+        rasterizer.write_text(text, encoding="utf-8")
+        print("Updated GX sprite admission to reject states GXSprite always falls back from")
+    else:
+        print("GX sprite admission gate is already updated")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
