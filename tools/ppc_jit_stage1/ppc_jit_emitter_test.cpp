@@ -55,6 +55,23 @@ int main() {
   assert(code[0] == D(14, 4, 0, 0));                 // zero-valued guest r0
   assert(code[1] == D(14, 6, 4, 5));                 // addi r6,r4,5
 
+  // All MIPS variable shifts must mask the count to five bits before
+  // using PowerPC's variable-shift instructions.
+  const variableShifts[] = {
+    R(12, 13, 14, 0, 4),  // sllv
+    R(12, 13, 14, 0, 6),  // srlv
+    R(12, 13, 14, 0, 7),  // srav
+  };
+  for (size_t i = 0; i < sizeof(variableShifts) / sizeof(variableShifts[0]); ++i) {
+    result = Wii::Jit::EmitStraightLine(
+        &variableShifts[i], 1, startPC,
+        int32_t(offsetof(TestMIPSStateLayout, pc)),
+        int32_t(offsetof(TestMIPSStateLayout, downcount)),
+        code, sizeof(code) / sizeof(code[0]));
+    assert(result.status == EmitStatus::Ok);
+    assert(code[2] == 0x54a506feu);  // rlwinm r5,r5,0,27,31
+  }
+
   // No generated store may modify the architecturally constant MIPS r0.
   for (size_t i = 0; i < result.codeWords; ++i) {
     const uint32_t word = code[i];
