@@ -69,6 +69,8 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/apply_pbp_reader_safety_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source
+          python3 "$GITHUB_WORKSPACE/tools/apply_idle_overhead_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/test_idle_overhead_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_psp_library.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_pbp_reader_safety.py" source
           python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
