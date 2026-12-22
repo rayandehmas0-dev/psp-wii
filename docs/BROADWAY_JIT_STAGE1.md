@@ -48,7 +48,11 @@ blocked until the following are implemented and validated:
    translated blocks are cached.
 4. Dispatch integration that never runs past CoreTiming events, the caller's
    global tick deadline, a MIPS branch delay slot, debugger/trace boundaries,
-   or a stop request.
+   or a stop request. `Wii/JitBlockBudget.h` now calculates a conservative
+   maximum block length from the downcount, CoreTiming deadline, 4096-instruction
+   stop-poll boundary, delay-slot state, tracing/debug state, and stop request.
+   Its host regression test is run by CI. This is a tested admission policy,
+   not yet wired into the interpreter dispatch loop.
 5. Differential tests comparing every supported instruction and generated
    block state against the existing interpreter, including register zero,
    PC wraparound, downcount, save states, and block invalidation.
