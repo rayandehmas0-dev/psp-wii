@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "Wii/PowerPCJitEmitter.h"
+
+namespace Wii {
+namespace Jit {
+namespace {
+
+static constexpr size_t kMaxEmittedWords =
+    kMaxBlockInstructions * 4 + 8;
+static constexpr uint32_t kPPCBlr = 0x4e800020u;
+
+inline uint32_t DForm(unsigned opcode, unsigned rt, unsigned ra, int32_t imm) {
+  return (uint32_t(opcode) << 26) | (uint32_t(rt & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(imm) & 0xffffu);
+}
+
+inline uint32_t XFormArithmetic(unsigned rt, unsigned ra, unsigned rb,
+                                unsigned xo) {
+  return (31u << 26) | (uint32_t(rt & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(rb & 31) << 11) |
+      (uint32_t(xo) << 1);
+}
+
+inline uint32_t XFormLogical(unsigned rs, unsigned ra, unsigned rb,
+                             unsigned xo) {
+  return (31u << 26) | (uint32_t(rs & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(rb & 31) << 11) |
+      (uint32_t(xo) << 1);
+}
+
+inline uint32_t Rlwinm(unsigned rs, unsigned ra, unsigned sh,
+                       unsigned mb, unsigned me) {
+  return (21u << 26) | (uint32_t(rs & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(sh & 31) << 11) |
+      (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
+}
+
+inline bool FitsSigned16(int32_t value) {
+  return value >= -32768 && value <= 32767;
+}
+
+inline void Append(uint32_t *words, size_t *count, uint32_t word) {
+  words[(*count)++] = word;
+}
+
+inline void LoadGuestRegister(uint32_t *words, size_t *count,
+                              unsigned guestReg, unsigned hostReg) {
+  if (guestReg == 0) {
+    // PowerPC D-form addi with RA=0 uses an architectural zero base.
+    Append(words, count, DForm(14, hostReg, 0, 0));
+  } else {
+    Append(words, count, DForm(32, hostReg, 3, int32_t(guestReg * 4)));
+  }
+}
+
+inline void StoreGuestRegister(uint32_t *words, size_t *count,
+                               unsigned guestReg, unsigned hostReg) {
+  if (guestReg != 0)
+    Append(words, count, DForm(36, hostReg, 3, int32_t(guestReg * 4)));
+}
+
+bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
+  const unsigned primary = op >> 26;
+  const unsigned rs = (op >> 21) & 31;
+  const unsigned rt = (op >> 16) & 31;
+  const unsigned rd = (op >> 11) & 31;
+  const unsigned shamt = (op >> 6) & 31;
+  const unsigned fn = op & 63;
+  const int32_t simm = int32_t(int16_t(op & 0xffffu));
+  const uint32_t uimm = op & 0xffffu;
+
+  // Immediate arithmetic and bitwise operations.
+  if (primary == 8 || primary == 9 || primary == 12 ||
+      primary == 13 || primary == 14) {
+    LoadGuestRegister(words, count, rs, 4);
+    if (primary == 8 || primary == 9)
+      Append(words, count, DForm(14, 6, 4, simm));  // addi
+    else if (primary == 12)
+      Append(words, count, DForm(28, 4, 6, int32_t(uimm)));  // andi.
+    else if (primary == 13)
+      Append(words, count, DForm(24, 4, 6, int32_t(uimm)));  // ori
+    else
+      Append(words, count, DForm(26, 4, 6, int32_t(uimm)));  // xori
+    StoreGuestRegister(words, count, rt, 6);
+    return true;
+  }
+
+  if (primary == 15) {  // lui
+    if (rs != 0)
+      return false;
+    Append(words, count, DForm(15, 6, 0, int32_t(uimm)));  // lis
+    StoreGuestRegister(words, count, rt, 6);
+    return true;
+  }
+
+  if (primary != 0)
+    return false;
+
+  // Fixed shifts use rt as their source. Variable shifts use rs as the
+  // shift-count source and rt as the value source.
+  switch (fn) {
+    case 0:  // sll
+    case 2:  // srl
+    case 3:  // sra
+      if (rs != 0)
+        return false;
+      LoadGuestRegister(words, count, rt, 4);
+      if (fn == 0) {
+        Append(words, count, Rlwinm(4, 6, shamt, 0, 31 - shamt));
+      } else if (fn == 2) {
+        const unsigned rotate = (32 - shamt) & 31;
+        Append(words, count, Rlwinm(4, 6, rotate, shamt, 31));
+      } else {
+        // srawi RA,RS,SH (XO=824).
+        Append(words, count, XFormLogical(4, 6, shamt, 824));
+      }
+      StoreGuestRegister(words, count, rd, 6);
+      return true;
+
+    case 4:  // sllv
+    case 6:  // srlv
+    case 7:  // srav
+      if (shamt != 0)
+        return false;
+      LoadGuestRegister(words, count, rt, 4);
+      LoadGuestRegister(words, count, rs, 5);
+      Append(words, count, XFormLogical(
+          4, 6, 5, fn == 4 ? 24 : (fn == 6 ? 536 : 792)));
+      StoreGuestRegister(words, count, rd, 6);
+      return true;
+
+    case 32:  // add (matches this port's current interpreter semantics)
+    case 33:  // addu
+    case 34:  // sub (matches this port's current interpreter semantics)
+    case 35:  // subu
+    case 36:  // and
+    case 37:  // or
+    case 38:  // xor
+    case 39:  // nor
+      if (shamt != 0)
+        return false;
+      LoadGuestRegister(words, count, rs, 4);
+      LoadGuestRegister(words, count, rt, 5);
+      switch (fn) {
+        case 32:
+        case 33:
+          Append(words, count, XFormArithmetic(6, 4, 5, 266));
+          break;
+        case 34:
+        case 35:
+          // subf r6,r5,r4 computes r4-r5.
+          Append(words, count, XFormArithmetic(6, 5, 4, 40));
+          break;
+        case 36:
+          Append(words, count, XFormLogical(4, 6, 5, 28));
+          break;
+        case 37:
+          Append(words, count, XFormLogical(4, 6, 5, 444));
+          break;
+        case 38:
+          Append(words, count, XFormLogical(4, 6, 5, 316));
+          break;
+        default:
+          Append(words, count, XFormLogical(4, 6, 5, 124));
+          break;
+      }
+      StoreGuestRegister(words, count, rd, 6);
+      return true;
+
+    default:
+      return false;
+  }
+}
+
+}  // namespace
+
+EmitResult EmitStraightLine(const uint32_t *guestWords,
+                            size_t guestWordCount,
+                            uint32_t guestPC,
+                            int32_t statePCOffset,
+                            int32_t stateDowncountOffset,
+                            uint32_t *output,
+                            size_t outputCapacityWords) {
+  EmitResult result = {EmitStatus::InvalidArgument, 0, 0, 0, guestPC};
+  if (!guestWords || !output || guestWordCount == 0 ||
+      guestWordCount > kMaxBlockInstructions ||
+      statePCOffset < 0 || stateDowncountOffset < 0 ||
+      !FitsSigned16(statePCOffset) || !FitsSigned16(stateDowncountOffset) ||
+      (statePCOffset & 3) != 0 || (stateDowncountOffset & 3) != 0)
+    return result;
+
+  // Fixed-size stack staging is small (640 bytes) and avoids heap activity
+  // during block compilation. No output is published until all checks pass.
+  uint32_t staged[kMaxEmittedWords] = {};
+  size_t words = 0;
+  for (size_t i = 0; i < guestWordCount; ++i) {
+    if (!EmitOne(guestWords[i], staged, &words)) {
+      result.status = EmitStatus::UnsupportedInstruction;
+      result.failedInstruction = i;
+      return result;
+    }
+  }
+
+  const uint32_t nextPC = guestPC + uint32_t(guestWordCount * 4);
+
+  // Commit architectural PC and the one-cycle-per-instruction downcount.
+  Append(staged, &words, DForm(15, 6, 0, int32_t(nextPC >> 16)));
+  Append(staged, &words, DForm(24, 6, 6, int32_t(nextPC & 0xffffu)));
+  Append(staged, &words, DForm(36, 6, 3, statePCOffset));
+  Append(staged, &words, DForm(32, 4, 3, stateDowncountOffset));
+  Append(staged, &words, DForm(14, 4, 4, -int32_t(guestWordCount)));
+  Append(staged, &words, DForm(36, 4, 3, stateDowncountOffset));
+  Append(staged, &words, kPPCBlr);
+
+  if (words > outputCapacityWords) {
+    result.status = EmitStatus::OutputTooSmall;
+    return result;
+  }
+
+  for (size_t i = 0; i < words; ++i)
+    output[i] = staged[i];
+
+  result.status = EmitStatus::Ok;
+  result.guestInstructions = guestWordCount;
+  result.codeWords = words;
+  result.failedInstruction = guestWordCount;
+  result.nextPC = nextPC;
+  return result;
+}
+
+}  // namespace Jit
+}  // namespace Wii
