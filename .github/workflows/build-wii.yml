@@ -2,7 +2,7 @@ name: PPSSPP4Wii Original Wii Build
 
 on:
   push:
-    branches: [main, engineering/wii-backend-audit, engineering/broadway-jit-stage1]
+    branches: [main, engineering/wii-backend-audit]
   pull_request:
     branches: [main, engineering/wii-backend-audit]
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
 # Avoid duplicate push/PR builds for the same branch and cancel obsolete
 # builds when a newer commit arrives on that branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,6 +20,7 @@ jobs:
   build-wii:
     name: Validate and build native Wii DOL
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     container:
       image: ghcr.io/extremscorner/libogc2:latest
       options: --user root
@@ -67,8 +68,11 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          git clone https://github.com/geoticraft-cyber/PPSSPP4Wii.git source
-          git -C source checkout --detach d9c9bfebd4a84a94ad167e681be14605a9187d51
+          mkdir source
+          git -C source init
+          git -C source remote add origin https://github.com/geoticraft-cyber/PPSSPP4Wii.git
+          git -C source fetch --depth 1 origin d9c9bfebd4a84a94ad167e681be14605a9187d51
+          git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
