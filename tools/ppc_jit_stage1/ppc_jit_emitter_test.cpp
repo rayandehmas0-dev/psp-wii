@@ -123,6 +123,24 @@ int main() {
       guarded, 16);
   assert(result.status == EmitStatus::InvalidArgument);
 
+  // State fields may not alias the architectural GPR array or each other.
+  result = Wii::Jit::EmitStraightLine(
+      guest, sizeof(guest) / sizeof(guest[0]), startPC,
+      0, int32_t(offsetof(TestMIPSStateLayout, downcount)), guarded, 16);
+  assert(result.status == EmitStatus::InvalidArgument);
+  result = Wii::Jit::EmitStraightLine(
+      guest, sizeof(guest) / sizeof(guest[0]), startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, pc)), guarded, 16);
+  assert(result.status == EmitStatus::InvalidArgument);
+
+  // MIPS instruction addresses must be word-aligned.
+  result = Wii::Jit::EmitStraightLine(
+      guest, sizeof(guest) / sizeof(guest[0]), startPC + 1,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)), guarded, 16);
+  assert(result.status == EmitStatus::InvalidArgument);
+
   puts("PASS: Broadway emitter host tests (integer subset, PC/downcount epilogue, unsupported-op fallback, and no partial writes).");
   return 0;
 }
