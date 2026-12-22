@@ -254,11 +254,22 @@ int main() {
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
   // No generated store may modify the architecturally constant MIPS r0.
+  // Inspect the maximum-block output, not the earlier small output buffer.
   for (size_t i = 0; i < result.codeWords; ++i) {
-    const uint32_t word = code[i];
+    const uint32_t word = maximumCode[i];
     if ((word >> 26) == 36 && ((word >> 16) & 0xffffu) == 0)
       assert(false && "emitter attempted to store guest r0");
   }
+
+  // Execute a dependent multi-instruction block. This checks that later
+  // generated instructions observe earlier guest-register writes.
+  TestMIPSStateLayout blockState = {};
+  blockState.downcount = 50;
+  assert(ExecuteEmittedPPC(code, result.codeWords, &blockState));
+  assert(blockState.r[0] == 0 && blockState.r[8] == 5);
+  assert(blockState.r[9] == 2 && blockState.r[10] == 7);
+  assert(blockState.r[11] == 14);
+  assert(blockState.pc == startPC + 16 && blockState.downcount == 46);
 
   // Branches are a hard block boundary and must not publish partial code.
   uint32_t guarded[16];
