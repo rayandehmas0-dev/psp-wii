@@ -179,9 +179,10 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
   EmitResult result = {EmitStatus::InvalidArgument, 0, 0, 0, guestPC};
   if (!guestWords || !output || guestWordCount == 0 ||
       guestWordCount > kMaxBlockInstructions ||
-      statePCOffset < 0 || stateDowncountOffset < 0 ||
+      statePCOffset < 128 || stateDowncountOffset < 128 ||
       !FitsSigned16(statePCOffset) || !FitsSigned16(stateDowncountOffset) ||
-      (statePCOffset & 3) != 0 || (stateDowncountOffset & 3) != 0)
+      (statePCOffset & 3) != 0 || (stateDowncountOffset & 3) != 0 ||
+      statePCOffset == stateDowncountOffset || (guestPC & 3u) != 0)
     return result;
 
   // Fixed-size stack staging is small (544 bytes) and avoids heap activity
