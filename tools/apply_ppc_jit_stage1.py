@@ -37,6 +37,8 @@ def main() -> int:
         (repo_root / "Wii/JitBlockBudget.h", source / "Wii/JitBlockBudget.h"),
         (repo_root / "Wii/PowerPCJitCache.h", source / "Wii/PowerPCJitCache.h"),
         (repo_root / "Wii/PowerPCJitCache.cpp", source / "Wii/PowerPCJitCache.cpp"),
+        (repo_root / "Wii/PowerPCJitCacheWii.h", source / "Wii/PowerPCJitCacheWii.h"),
+        (repo_root / "Wii/PowerPCJitCacheWii.cpp", source / "Wii/PowerPCJitCacheWii.cpp"),
         (repo_root / "Wii/tests/JitBlockBudgetTests.cpp",
          source / "Wii/tests/JitBlockBudgetTests.cpp"),
         (repo_root / "Wii/tests/PowerPCJitCacheTests.cpp",
@@ -60,6 +62,7 @@ def main() -> int:
     marker = "  Wii/Runtime.cpp\n"
     emitter_entry = "  Wii/PowerPCJitEmitter.cpp\n"
     cache_entry = "  Wii/PowerPCJitCache.cpp\n"
+    cache_wii_entry = "  Wii/PowerPCJitCacheWii.cpp\n"
     if emitter_entry not in text:
         if text.count(marker) != 1:
             raise SystemExit("Expected exactly one Wii/Runtime.cpp source-list anchor")
@@ -70,6 +73,11 @@ def main() -> int:
             raise SystemExit("Expected exactly one emitter source-list entry")
         text = text.replace(emitter_entry, emitter_entry + cache_entry, 1)
         print("Registered Wii/PowerPCJitCache.cpp in Wii/Sources.cmake")
+    if cache_wii_entry not in text:
+        if text.count(cache_entry) != 1:
+            raise SystemExit("Expected exactly one generic JIT cache source entry")
+        text = text.replace(cache_entry, cache_entry + cache_wii_entry, 1)
+        print("Registered Wii/PowerPCJitCacheWii.cpp in Wii/Sources.cmake")
     manifest.write_text(text, encoding="utf-8")
 
     return 0
