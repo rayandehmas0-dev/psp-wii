@@ -191,7 +191,7 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
       statePCOffset == stateDowncountOffset || (guestPC & 3u) != 0)
     return result;
 
-  // Fixed-size stack staging is small (544 bytes) and avoids heap activity
+  // Fixed-size stack staging is bounded at 672 bytes and avoids heap activity
   // during block compilation. No output is published until all checks pass.
   uint32_t staged[kMaxEmittedWords] = {};
   size_t words = 0;
