@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, engineering/wii-backend-audit, engineering/broadway-jit-stage1]
   pull_request:
-    branches: [main]
+    branches: [main, engineering/wii-backend-audit]
   workflow_dispatch:
 
 permissions:
