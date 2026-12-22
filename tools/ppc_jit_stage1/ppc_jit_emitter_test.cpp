@@ -77,6 +77,24 @@ int main() {
   for (size_t i = 0; i < 16; ++i)
     assert(guarded[i] == 0xdeadbeefu);
 
+  // Signed add/addi can raise MIPS overflow exceptions, so they remain
+  // on the interpreter path until the JIT has exact exception semantics.
+  const uint32_t signedAddi[] = {I(8, 4, 5, 1)};
+  result = Wii::Jit::EmitStraightLine(
+      signedAddi, 1, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      guarded, 16);
+  assert(result.status == EmitStatus::UnsupportedInstruction);
+
+  const uint32_t signedAdd[] = {R(4, 5, 6, 0, 32)};
+  result = Wii::Jit::EmitStraightLine(
+      signedAdd, 1, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      guarded, 16);
+  assert(result.status == EmitStatus::UnsupportedInstruction);
+
   // Memory operations remain on the interpreter path in this first tier.
   const uint32_t load[] = {I(35, 4, 5, 0)};
   result = Wii::Jit::EmitStraightLine(
