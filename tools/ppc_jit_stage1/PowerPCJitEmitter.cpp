@@ -5,8 +5,10 @@ namespace Wii {
 namespace Jit {
 namespace {
 
+// A variable shift emits two register loads, a five-bit shift-mask,
+// the native shift, and a destination store (five words total).
 static constexpr size_t kMaxEmittedWords =
-    kMaxBlockInstructions * 4 + 8;
+    kMaxBlockInstructions * 5 + 8;
 static constexpr uint32_t kPPCBlr = 0x4e800020u;
 
 inline uint32_t DForm(unsigned opcode, unsigned rt, unsigned ra, int32_t imm) {
@@ -123,6 +125,10 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
         return false;
       LoadGuestRegister(words, count, rt, 4);
       LoadGuestRegister(words, count, rs, 5);
+      // MIPS variable shifts use only the low five bits. PowerPC variable
+      // shifts can treat a set sixth shift bit as an out-of-range shift and
+      // return zero, so explicitly mask the guest count before dispatch.
+      Append(words, count, Rlwinm(5, 5, 0, 27, 31));
       Append(words, count, XFormLogical(
           4, 6, 5, fn == 4 ? 24 : (fn == 6 ? 536 : 792)));
       StoreGuestRegister(words, count, rd, 6);
