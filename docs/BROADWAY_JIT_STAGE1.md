@@ -34,14 +34,20 @@ source instruction, and returns through blr.
 
 ## Not yet a runtime JIT
 
-This is the first code-generation layer, NOT a completed or active JIT.
+This is JIT infrastructure, NOT yet a completed or active runtime JIT.
 Generated words are not yet executed by the emulator. Runtime integration is
 blocked until the following are implemented and validated:
 
-1. A fixed-capacity executable block cache and allocation policy suitable for
-   MEM1/MEM2, with no per-frame allocation.
-2. Correct instruction-cache flush/invalidation after writing generated PPC
-   code, following the Wii/libogc cache contract.
+1. Runtime ownership/allocation of the fixed-slot executable block cache in
+   MEM1/MEM2, with no per-frame allocation. `Wii/PowerPCJitCache.h/.cpp` now
+   provides 64 fixed slots, exact guest-source snapshots, bounded replacement,
+   and guest-address range invalidation. Host tests cover source changes,
+   overlap invalidation, wraparound, and ring replacement.
+2. The Wii cache-sync adapter now performs aligned `DCFlushRange`,
+   `ICInvalidateRange`, and `ICSync` calls after code publication. The
+   PowerPC 750 instruction cache is not hardware-snooped, so this ordering is
+   required. The adapter is compiled into the Wii target, but the runtime cache
+   has not yet been connected to dispatch.
 3. Guest code invalidation for self-modifying code, DMA writes, and PSP
    instruction-cache invalidation. The current MIPSState::InvalidateICache()
    is empty, and live instruction fetching alone is not sufficient once
