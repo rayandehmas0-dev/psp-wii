@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 namespace {
 struct TestMIPSStateLayout {
@@ -26,6 +27,168 @@ uint32_t R(unsigned rs, unsigned rt, unsigned rd, unsigned sh, unsigned fn) {
 uint32_t D(unsigned op, unsigned rt, unsigned ra, int32_t imm) {
   return (uint32_t(op) << 26) | (uint32_t(rt) << 21) |
       (uint32_t(ra) << 16) | (uint32_t(imm) & 0xffffu);
+}
+
+uint32_t SignExtend16(uint32_t value) {
+  return uint32_t(int32_t(int16_t(value & 0xffffu)));
+}
+
+uint32_t ArithmeticShiftRight(uint32_t value, unsigned amount) {
+  if (amount == 0)
+    return value;
+  if (amount >= 32)
+    return (value & 0x80000000u) ? 0xffffffffu : 0;
+  uint32_t result = value >> amount;
+  if (value & 0x80000000u)
+    result |= 0xffffffffu << (32 - amount);
+  return result;
+}
+
+uint32_t RotateLeft(uint32_t value, unsigned amount) {
+  amount &= 31;
+  return amount == 0 ? value : (value << amount) | (value >> (32 - amount));
+}
+
+uint32_t PPCMask(unsigned begin, unsigned end) {
+  uint32_t mask = 0;
+  for (unsigned bit = begin & 31;; bit = (bit + 1) & 31) {
+    mask |= 1u << (31 - bit);
+    if (bit == (end & 31))
+      break;
+  }
+  return mask;
+}
+
+// Executes the exact PPC subset emitted by PowerPCJitEmitter. This small
+// test interpreter lets host CI verify generated instruction semantics
+// without attempting to execute Broadway machine code on the host CPU.
+bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
+                       TestMIPSStateLayout *state) {
+  static_assert(sizeof(TestMIPSStateLayout) == 34 * sizeof(uint32_t),
+                "test MIPS state must have a contiguous word layout");
+  uint32_t memory[34] = {};
+  uint32_t host[32] = {};
+  memcpy(memory, state, sizeof(memory));
+  host[3] = 0;  // r3 is the base address of the test state.
+
+  for (size_t pc = 0; pc < count; ++pc) {
+    const uint32_t instruction = code[pc];
+    if (instruction == 0x4e800020u) {  // blr
+      memcpy(state, memory, sizeof(memory));
+      return true;
+    }
+
+    const unsigned primary = instruction >> 26;
+    const unsigned rt = (instruction >> 21) & 31;
+    const unsigned ra = (instruction >> 16) & 31;
+    const unsigned rb = (instruction >> 11) & 31;
+    const int32_t simm = int32_t(int16_t(instruction & 0xffffu));
+    const uint32_t uimm = instruction & 0xffffu;
+
+    switch (primary) {
+      case 14:  // addi
+      case 15: {  // addis
+        const uint32_t base = ra == 0 ? 0 : host[ra];
+        const uint32_t immediate = SignExtend16(instruction);
+        host[rt] = base + (primary == 15 ? (immediate << 16) : immediate);
+        break;
+      }
+      case 24:  // ori
+        host[ra] = host[rt] | uimm;
+        break;
+      case 26:  // xori
+        host[ra] = host[rt] ^ uimm;
+        break;
+      case 28:  // andi.
+        host[ra] = host[rt] & uimm;
+        break;
+      case 32:  // lwz
+      case 36: {  // stw
+        const int64_t address = int64_t(host[ra]) + simm;
+        if (address < 0 || (address & 3) != 0 ||
+            uint64_t(address / 4) >= sizeof(memory) / sizeof(memory[0]))
+          return false;
+        if (primary == 32)
+          host[rt] = memory[address / 4];
+        else
+          memory[address / 4] = host[rt];
+        break;
+      }
+      case 21: {  // rlwinm
+        const unsigned shift = (instruction >> 11) & 31;
+        const unsigned begin = (instruction >> 6) & 31;
+        const unsigned end = (instruction >> 1) & 31;
+        host[ra] = RotateLeft(host[rt], shift) & PPCMask(begin, end);
+        break;
+      }
+      case 31: {
+        const unsigned xo = (instruction >> 1) & 0x3ff;
+        const unsigned rs = rt;
+        switch (xo) {
+          case 266:  // add
+            host[rt] = host[ra] + host[rb];
+            break;
+          case 40:  // subf: RB - RA
+            host[rt] = host[rb] - host[ra];
+            break;
+          case 28:  // and
+            host[ra] = host[rs] & host[rb];
+            break;
+          case 444:  // or
+            host[ra] = host[rs] | host[rb];
+            break;
+          case 316:  // xor
+            host[ra] = host[rs] ^ host[rb];
+            break;
+          case 124:  // nor
+            host[ra] = ~(host[rs] | host[rb]);
+            break;
+          case 824:  // srawi
+            host[ra] = ArithmeticShiftRight(host[rs], rb);
+            break;
+          case 24:  // slw
+            host[ra] = (host[rb] & 0x20u) ? 0 : host[rs] << (host[rb] & 31);
+            break;
+          case 536:  // srw
+            host[ra] = (host[rb] & 0x20u) ? 0 : host[rs] >> (host[rb] & 31);
+            break;
+          case 792:  // sraw
+            host[ra] = ArithmeticShiftRight(host[rs], host[rb] & 63);
+            break;
+          default:
+            return false;
+        }
+        break;
+      }
+      default:
+        return false;
+    }
+  }
+  return false;  // Every emitted function must terminate with blr.
+}
+
+void TestOneInstruction(uint32_t guestInstruction, unsigned destination,
+                        uint32_t source1, uint32_t source2,
+                        uint32_t expected) {
+  using Wii::Jit::EmitResult;
+  using Wii::Jit::EmitStatus;
+  TestMIPSStateLayout state = {};
+  state.r[1] = source1;
+  state.r[2] = source2;
+  state.downcount = 100;
+  const uint32_t guestPC = 0x08804000u;
+  uint32_t code[32] = {};
+  EmitResult result = Wii::Jit::EmitStraightLine(
+      &guestInstruction, 1, guestPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      code, sizeof(code) / sizeof(code[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(ExecuteEmittedPPC(code, result.codeWords, &state));
+  assert(state.r[destination] == expected);
+  assert(state.r[0] == 0);
+  assert(state.pc == guestPC + 4);
+  assert(state.downcount == 99);
 }
 }
 
