@@ -32,7 +32,10 @@ void PowerPCJitCache::Reset() {
 
 const uint32_t *PowerPCJitCache::Find(uint32_t guestPC,
                                      const uint32_t *guestWords,
-                                     size_t guestWordCount) const {
+                                     size_t guestWordCount,
+                                     size_t *codeWordCount) const {
+  if (codeWordCount)
+    *codeWordCount = 0;
   if (!storage_ || !guestWords || (guestPC & 3u) != 0 ||
       guestWordCount == 0 || guestWordCount > kMaxBlockInstructions)
     return nullptr;
@@ -44,6 +47,8 @@ const uint32_t *PowerPCJitCache::Find(uint32_t guestPC,
       continue;
     if (std::memcmp(entry.source, guestWords,
                     guestWordCount * sizeof(uint32_t)) == 0) {
+      if (codeWordCount)
+        *codeWordCount = entry.codeCount;
       return reinterpret_cast<const uint32_t *>(
           storage_ + i * kCodeSlotBytes);
     }
