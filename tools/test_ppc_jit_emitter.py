@@ -15,7 +15,8 @@ def main() -> int:
     repo_tools = Path(__file__).resolve().parent
     emitter_cpp = source / "Wii/PowerPCJitEmitter.cpp"
     test_cpp = repo_tools / "ppc_jit_stage1/ppc_jit_emitter_test.cpp"
-    if not emitter_cpp.is_file() or not test_cpp.is_file():
+    budget_test_cpp = source / "Wii/tests/JitBlockBudgetTests.cpp"
+    if not emitter_cpp.is_file() or not test_cpp.is_file() or not budget_test_cpp.is_file():
         raise SystemExit("Emitter source or host regression test is missing")
 
     compiler = os.environ.get("CXX", "g++")
@@ -29,6 +30,15 @@ def main() -> int:
         print("Compiling Broadway emitter host fixture:", " ".join(command))
         subprocess.run(command, check=True)
         subprocess.run([str(binary)], check=True)
+
+        budget_binary = Path(tmp) / "jit-block-budget-test"
+        budget_command = [
+            compiler, "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-I", str(source), str(budget_test_cpp), "-o", str(budget_binary),
+        ]
+        print("Compiling JIT timing/stop-boundary tests:", " ".join(budget_command))
+        subprocess.run(budget_command, check=True)
+        subprocess.run([str(budget_binary)], check=True)
     return 0
 
 
