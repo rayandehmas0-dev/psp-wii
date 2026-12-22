@@ -380,6 +380,8 @@ int main() {
   TestOneInstruction(R(1, 2, 3, 0, 38), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x865b3d10u); // xor
   TestOneInstruction(R(1, 2, 3, 0, 39), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x70040200u); // nor
 
+  TestOneInstruction(R(1, 2, 0, 0, 33), 0, 0x7fffffffu, 0x80000002u, 0u); // writes to r0 are discarded
+
   puts("PASS: Broadway emitter host tests (integer subset, PC/downcount epilogue, unsupported-op fallback, and no partial writes).");
   return 0;
 }
