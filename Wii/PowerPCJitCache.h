@@ -23,7 +23,8 @@ public:
   bool Initialize(void *storage, size_t storageBytes, CodeCacheSync sync);
   void Reset();
   const uint32_t *Find(uint32_t guestPC, const uint32_t *guestWords,
-                       size_t guestWordCount) const;
+                       size_t guestWordCount,
+                       size_t *codeWordCount = nullptr) const;
   const uint32_t *Store(uint32_t guestPC, const uint32_t *guestWords,
                         size_t guestWordCount, const uint32_t *codeWords,
                         size_t codeWordCount);
