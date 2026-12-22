@@ -8,9 +8,9 @@ Wii target and is covered by a host-side encoder regression test.
 
 Supported source instructions:
 
-- addi, addiu, andi, ori, xori, lui
+- addiu, andi, ori, xori, lui
 - sll, srl, sra, sllv, srlv, srav
-- add, addu, sub, subu, and, or, xor, nor
+- addu, subu, and, or, xor, nor
 
 The emitter uses the Wii PowerPC EABI convention: at generated-function entry,
 r3 points to the emulated MIPSState. It reads and writes the emulated GPR
