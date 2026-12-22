@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "Wii/JitBlockBudget.h"
+#include "Wii/PowerPCJitEmitter.h"
+
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+
+int main() {
+  using Wii::Jit::SafeBlockBudget;
+
+  const auto ticks = [](int downcount) -> uint64_t {
+    return uint64_t(100 - downcount);
+  };
+
+  assert(SafeBlockBudget(10, 100, false, false, false, false, 1000, ticks) == 11);
+  assert(SafeBlockBudget(10, 100, false, false, false, false, 93, ticks) == 3);
+  assert(SafeBlockBudget(10, 4095, false, false, false, false, 1000, ticks) == 1);
+  assert(SafeBlockBudget(10, 4096, false, false, false, false, 1000, ticks) == 0);
+  assert(SafeBlockBudget(10, 100, true, false, false, false, 1000, ticks) == 0);
+  assert(SafeBlockBudget(10, 100, false, true, false, false, 1000, ticks) == 0);
+  assert(SafeBlockBudget(10, 100, false, false, true, false, 1000, ticks) == 0);
+  assert(SafeBlockBudget(10, 100, false, false, false, true, 1000, ticks) == 0);
+  assert(SafeBlockBudget(-1, 100, false, false, false, false, 1000, ticks) == 0);
+
+  // The budget is capped at the emitter's hard block limit.
+  assert(SafeBlockBudget(10000, 0, false, false, false, false, 100000, ticks) ==
+         Wii::Jit::kMaxBlockInstructions);
+
+  puts("PASS: JIT block budget respects downcount, CoreTiming deadline, stop polling, delay slots, tracing, and debug boundaries.");
+}
