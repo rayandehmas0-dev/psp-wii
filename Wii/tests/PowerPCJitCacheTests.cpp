@@ -31,6 +31,8 @@ int main() {
 
   const uint32_t guest[] = {0x24080005u, 0x2509fffdu};
   const uint32_t code[] = {0x38600005u, 0x4e800020u};
+  assert(cache.Find(0x08801001u, guest, 2) == nullptr);
+  assert(cache.Store(0x08801001u, guest, 2, code, 2) == nullptr);
   const uint32_t *stored = cache.Store(0x08801000u, guest, 2, code, 2);
   assert(stored != nullptr);
   assert(syncCalls == 1 && lastSyncBytes == 32);
