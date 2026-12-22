@@ -33,6 +33,13 @@ software GPU: `GE_CMD_PRIM` calls `TransformUnit::SubmitPrimitive`, then
 The sprite path also performs a synchronous EFB readback to guest memory, so
 its net speed benefit must be measured rather than assumed.
 
+A dispatch inefficiency was found and fixed in this branch: the rasterizer
+previously admitted standard alpha-blend sprites into the GX attempt gate,
+although `GXSprite()` immediately rejects every `state.blend` request. The
+shared `GXSpriteStateEligible()` predicate now rejects blend, depth, and
+stencil states before the expensive GX attempt. A host truth-table test checks
+all combinations, and the source patch is included in CI.
+
 ## Safe implementation sequence
 
 1. Extend the existing sprite bridge into a narrow GX triangle path for a
