@@ -20,6 +20,9 @@ source instruction, and returns through blr.
 ## Safety properties
 
 - The block is limited to 32 guest instructions.
+- Variable MIPS shifts explicitly mask the guest shift count to five bits
+  before using PowerPC variable-shift instructions, preserving MIPS semantics
+  even when the upper bits of the source register are set.
 - Branches, delay slots, loads/stores, syscalls, traps, COP1/COP2, VFPU, and
   unsupported encodings are rejected.
 - Register zero is treated as a constant and is never written.
@@ -59,10 +62,15 @@ backend and the authoritative fallback. No FPS gain is claimed by Stage 1.
 ## Tests
 
 CI runs tools/test_ppc_jit_emitter.py after applying the stage-one files to
-the pinned upstream source. The test compiles the emitter with the host
-compiler and checks supported output, branch/memory rejection, no partial
-writes, and state-offset validation. The Wii cross-build separately compiles
-the same emitter for Broadway.
+the pinned upstream source. The host test compiles the emitter, checks
+unsupported-op fallback and no-partial-write behavior, then interprets the
+emitted PowerPC instruction subset in a small test-only semantic harness. It
+compares the resulting MIPS registers, PC, and downcount against expected
+results for every currently supported operation, including variable shifts
+with high bits set in the count register. The Wii cross-build separately
+compiles the emitter for Broadway.
 
-These tests validate code emission structure; they do not execute the generated
-PowerPC function or prove PSP game compatibility.
+The semantic harness is not a native PowerPC CPU and does not execute code on
+the Wii. These tests provide stronger code-generation coverage, but do not
+prove hardware cache behavior, runtime dispatch correctness, or PSP game
+compatibility.
