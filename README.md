@@ -53,6 +53,12 @@ Copy both `apps/` and `psp/` to the root of the FAT32 SD/USB device. The browser
 
 PBP support here includes filename discovery and structural preflight of the eight section offsets before the upstream PPSSPP loader receives the file. It does not, by itself, prove that every PBP subtype or protected PSN package can run. Keep the original DOL as a backup until the new build has been tested on a real Wii.
 
+The Wii runtime trim also gates the half-second PerfSnapshot sampling behind
+the performance-overlay setting. With the shipped overlay disabled, this
+bookkeeping is skipped; the separate two-second memory-pressure check remains
+active so disposable caches can still be released under heap pressure. See
+docs/WII_CPU_MEMORY_TRIM.md for the memory allocations intentionally retained.
+
 ## Performance notes
 
 The profile preserves movies and buffer effects, disables overlays and logging during normal play, and enables only the GX paths already guarded by the source's runtime checks. No FPS or compatibility guarantees are made. Real Wii measurements are required before changing more aggressive compiler or hardware-specific options.
