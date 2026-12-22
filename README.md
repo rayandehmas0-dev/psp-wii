@@ -11,6 +11,16 @@ This repository builds a native Nintendo Wii Homebrew Channel executable from th
 
 The build applies `tools/apply_hotpath_patch.py` and `tools/apply_psp_library_patch.py` to the pinned upstream source. Selected interpreter, guest-memory, GE, vertex, lighting, clipping and rasterizer translation units are compiled with `-O3`, while IEEE arithmetic and guest-memory ordering are preserved. The PSP library patch adds `.PBP` discovery and a bounds-checked PBP section-offset preflight, and changes the browser's default library folder to `psp/games/`.
 
+## Broadway JIT — Stage 1
+
+The build now compiles an experimental Broadway PowerPC code emitter for a
+small straight-line MIPS integer subset and runs host regression tests for its
+instruction encodings. This is a code-generation milestone only: generated
+blocks are not dispatched or executed at runtime. The interpreter remains the
+active CPU backend, and no FPS gain is claimed. See
+docs/BROADWAY_JIT_STAGE1.md for the remaining cache, invalidation, timing,
+differential-test, and real-Wii hardware gates.
+
 ## Conservative build options
 
 - `WII_PAIRED_SINGLE=OFF` — experimental Broadway paired-single VFPU path remains disabled.
