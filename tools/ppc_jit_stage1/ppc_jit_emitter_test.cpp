@@ -235,6 +235,24 @@ int main() {
     assert(code[2] == 0x54a506feu);  // rlwinm r5,r5,0,27,31
   }
 
+  // The worst-case accepted block is 32 variable shifts at five PPC words
+  // each, followed by the seven-word state/timing epilogue.
+  uint32_t maximumBlock[Wii::Jit::kMaxBlockInstructions];
+  uint32_t maximumCode[Wii::Jit::kMaxBlockInstructions * 5 + 8];
+  for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
+    maximumBlock[i] = R(1, 2, 3, 0, 4);
+  for (size_t i = 0; i < sizeof(maximumCode) / sizeof(maximumCode[0]); ++i)
+    maximumCode[i] = 0xa5a5a5a5u;
+  result = Wii::Jit::EmitStraightLine(
+      maximumBlock, Wii::Jit::kMaxBlockInstructions, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(result.guestInstructions == Wii::Jit::kMaxBlockInstructions);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 5 + 7);
+  assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
+
   // No generated store may modify the architecturally constant MIPS r0.
   for (size_t i = 0; i < result.codeWords; ++i) {
     const uint32_t word = code[i];
