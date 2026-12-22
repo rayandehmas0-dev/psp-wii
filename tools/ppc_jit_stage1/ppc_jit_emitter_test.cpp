@@ -321,6 +321,29 @@ int main() {
       int32_t(offsetof(TestMIPSStateLayout, downcount)), guarded, 16);
   assert(result.status == EmitStatus::InvalidArgument);
 
+  // Execute generated Broadway words in the host-side PPC semantic harness
+  // and compare against expected MIPS results, including wraparound and
+  // variable-shift counts with high bits set.
+  TestOneInstruction(I(9, 1, 3, 0xffffu), 3, 0x80000000u, 0, 0x7fffffffu);  // addiu
+  TestOneInstruction(I(12, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x0000c00fu); // andi
+  TestOneInstruction(I(13, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89abfdefu); // ori
+  TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
+  TestOneInstruction(I(15, 0, 3, 0x8765u), 3, 0, 0, 0x87650000u);           // lui
+
+  TestOneInstruction(R(0, 2, 3, 7, 0), 3, 0, 0x01234567u, 0x91a2b380u);     // sll
+  TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl
+  TestOneInstruction(R(0, 2, 3, 4, 3), 3, 0, 0x81234567u, 0xf8123456u);     // sra
+  TestOneInstruction(R(1, 2, 3, 0, 4), 3, 0xffffffe1u, 0x40000001u, 0x80000002u); // sllv
+  TestOneInstruction(R(1, 2, 3, 0, 6), 3, 0xffffffe1u, 0x80000002u, 0x40000001u); // srlv
+  TestOneInstruction(R(1, 2, 3, 0, 7), 3, 0xffffffe1u, 0x80000003u, 0xc0000001u); // srav
+
+  TestOneInstruction(R(1, 2, 3, 0, 33), 3, 0x7fffffffu, 0x80000002u, 1u); // addu
+  TestOneInstruction(R(1, 2, 3, 0, 35), 3, 2u, 0x80000003u, 0x7fffffffu); // subu
+  TestOneInstruction(R(1, 2, 3, 0, 36), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x09a0c0efu); // and
+  TestOneInstruction(R(1, 2, 3, 0, 37), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x8ffbfdffu); // or
+  TestOneInstruction(R(1, 2, 3, 0, 38), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x865b3d10u); // xor
+  TestOneInstruction(R(1, 2, 3, 0, 39), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x70040200u); // nor
+
   puts("PASS: Broadway emitter host tests (integer subset, PC/downcount epilogue, unsupported-op fallback, and no partial writes).");
   return 0;
 }
