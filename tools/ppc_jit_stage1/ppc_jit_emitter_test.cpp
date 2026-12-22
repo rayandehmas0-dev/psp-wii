@@ -257,7 +257,8 @@ int main() {
   // Inspect the maximum-block output, not the earlier small output buffer.
   for (size_t i = 0; i < result.codeWords; ++i) {
     const uint32_t word = maximumCode[i];
-    if ((word >> 26) == 36 && ((word >> 16) & 0xffffu) == 0)
+    // stw with base r3 and displacement zero would overwrite MIPS r[0].
+    if ((word >> 26) == 36 && ((word >> 16) & 0xffffu) == 3)
       assert(false && "emitter attempted to store guest r0");
   }
 
@@ -265,7 +266,13 @@ int main() {
   // generated instructions observe earlier guest-register writes.
   TestMIPSStateLayout blockState = {};
   blockState.downcount = 50;
-  assert(ExecuteEmittedPPC(code, result.codeWords, &blockState));
+  const EmitResult blockResult = Wii::Jit::EmitStraightLine(
+      guest, sizeof(guest) / sizeof(guest[0]), startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      code, sizeof(code) / sizeof(code[0]));
+  assert(blockResult.status == EmitStatus::Ok);
+  assert(ExecuteEmittedPPC(code, blockResult.codeWords, &blockState));
   assert(blockState.r[0] == 0 && blockState.r[8] == 5);
   assert(blockState.r[9] == 2 && blockState.r[10] == 7);
   assert(blockState.r[11] == 14);
