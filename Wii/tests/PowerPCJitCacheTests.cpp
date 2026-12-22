@@ -37,7 +37,9 @@ int main() {
   assert(stored != nullptr);
   assert(syncCalls == 1 && lastSyncBytes == 32);
   assert(std::memcmp(stored, code, sizeof(code)) == 0);
-  assert(cache.Find(0x08801000u, guest, 2) == stored);
+  size_t cachedWords = 0;
+  assert(cache.Find(0x08801000u, guest, 2, &cachedWords) == stored);
+  assert(cachedWords == 2);
   assert(cache.ValidEntries() == 1);
 
   // Exact source-word matching prevents stale translated code on self-modifying
