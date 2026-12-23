@@ -40,6 +40,15 @@ int main() {
   size_t cachedWords = 0;
   assert(cache.Find(0x08801000u, guest, 2, &cachedWords) == stored);
   assert(cachedWords == 2);
+  const uint32_t *cachedSource = nullptr;
+  size_t cachedGuestWords = 0;
+  size_t cachedCodeWords = 0;
+  assert(cache.FindByPC(0x08801000u, 2, &cachedSource,
+                        &cachedGuestWords, &cachedCodeWords) == stored);
+  assert(cachedSource && std::memcmp(cachedSource, guest, sizeof(guest)) == 0);
+  assert(cachedGuestWords == 2 && cachedCodeWords == 2);
+  assert(cache.FindByPC(0x08801000u, 1, &cachedSource,
+                        &cachedGuestWords, &cachedCodeWords) == nullptr);
   assert(cache.ValidEntries() == 1);
 
   // Exact source-word matching prevents stale translated code on self-modifying

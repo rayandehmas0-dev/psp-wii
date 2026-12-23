@@ -10,7 +10,6 @@ namespace Jit {
 
 using CodeCacheSync = void (*)(void *address, size_t bytes);
 
-static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 5 + 8;
 static constexpr size_t kCodeSlotBytes = kMaxEmittedWords * sizeof(uint32_t);
 static constexpr size_t kMaxCodeCacheSlots = 64;
 

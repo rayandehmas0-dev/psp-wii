@@ -56,6 +56,45 @@ const uint32_t *PowerPCJitCache::Find(uint32_t guestPC,
   return nullptr;
 }
 
+const uint32_t *PowerPCJitCache::FindByPC(uint32_t guestPC,
+                                          size_t maxGuestWordCount,
+                                          const uint32_t **sourceWords,
+                                          size_t *guestWordCount,
+                                          size_t *codeWordCount) const {
+  if (sourceWords)
+    *sourceWords = nullptr;
+  if (guestWordCount)
+    *guestWordCount = 0;
+  if (codeWordCount)
+    *codeWordCount = 0;
+  if (!storage_ || (guestPC & 3u) != 0 || maxGuestWordCount == 0)
+    return nullptr;
+
+  size_t best = slotCount_;
+  size_t bestGuestCount = 0;
+  for (size_t i = 0; i < slotCount_; ++i) {
+    const Entry &entry = entries_[i];
+    if (entry.valid && entry.guestPC == guestPC &&
+        entry.guestCount <= maxGuestWordCount &&
+        entry.guestCount > bestGuestCount) {
+      best = i;
+      bestGuestCount = entry.guestCount;
+    }
+  }
+  if (best == slotCount_)
+    return nullptr;
+
+  const Entry &entry = entries_[best];
+  if (sourceWords)
+    *sourceWords = entry.source;
+  if (guestWordCount)
+    *guestWordCount = entry.guestCount;
+  if (codeWordCount)
+    *codeWordCount = entry.codeCount;
+  return reinterpret_cast<const uint32_t *>(
+      storage_ + best * kCodeSlotBytes);
+}
+
 const uint32_t *PowerPCJitCache::Store(uint32_t guestPC,
                                       const uint32_t *guestWords,
                                       size_t guestWordCount,
