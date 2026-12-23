@@ -9,7 +9,9 @@
 int main() {
   using Wii::Jit::SafeBlockBudget;
 
-  const auto ticks = [](int downcount) -> uint64_t {
+  unsigned tickConversionCalls = 0;
+  const auto ticks = [&tickConversionCalls](int downcount) -> uint64_t {
+    ++tickConversionCalls;
     return uint64_t(100 - downcount);
   };
 
@@ -22,6 +24,13 @@ int main() {
   assert(SafeBlockBudget(10, 100, false, false, true, false, 1000, ticks) == 0);
   assert(SafeBlockBudget(10, 100, false, false, false, true, 1000, ticks) == 0);
   assert(SafeBlockBudget(-1, 100, false, false, false, false, 1000, ticks) == 0);
+
+  // Deadline computation performs one timing conversion, not one per
+  // candidate instruction in the block.
+  tickConversionCalls = 0;
+  assert(SafeBlockBudget(10000, 0, false, false, false, false, 100000,
+                         ticks) == Wii::Jit::kMaxBlockInstructions);
+  assert(tickConversionCalls == 1);
 
   // The budget is capped at the emitter's hard block limit.
   const auto alwaysWithinDeadline = [](int) -> uint64_t { return 0; };
