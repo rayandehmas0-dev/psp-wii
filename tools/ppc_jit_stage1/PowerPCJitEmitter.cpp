@@ -212,7 +212,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 }  // namespace
 
 bool IsSupportedInstruction(uint32_t guestWord) {
-  uint32_t staged[8] = {};
+  uint32_t staged[8];
   size_t count = 0;
   return EmitOne(guestWord, staged, &count);
 }
@@ -235,7 +235,7 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
 
   // Fixed-size stack staging is bounded at 672 bytes and avoids heap activity
   // during block compilation. No output is published until all checks pass.
-  uint32_t staged[kMaxEmittedWords] = {};
+  uint32_t staged[kMaxEmittedWords];
   size_t words = 0;
   for (size_t i = 0; i < guestWordCount; ++i) {
     if (!EmitOne(guestWords[i], staged, &words)) {
