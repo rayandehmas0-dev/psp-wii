@@ -82,7 +82,7 @@ bool TryRunBlock(MIPSState *state, InstructionFetch &fetch,
                               uint32_t(cachedGuestCount * sizeof(uint32_t)));
   }
 
-  uint32_t guestWords[kMaxBlockInstructions] = {};
+  uint32_t guestWords[kMaxBlockInstructions];
   size_t guestCount = 0;
   for (size_t i = 0; i < budget && i < kMaxBlockInstructions; ++i) {
     uint32_t word = 0;
@@ -94,7 +94,7 @@ bool TryRunBlock(MIPSState *state, InstructionFetch &fetch,
   if (guestCount < kMinJitBlockInstructions)
     return false;
 
-  uint32_t generated[kMaxEmittedWords] = {};
+  uint32_t generated[kMaxEmittedWords];
   const EmitResult emitted = EmitStraightLine(
       guestWords, guestCount, guestPC,
       int32_t(offsetof(MIPSState, pc)),
