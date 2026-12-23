@@ -376,7 +376,13 @@ int main() {
   TestOneInstruction(I(8, 1, 3, 1), 3, 0x7fffffffu, 0, 0x80000000u);        // addi wrap
   TestOneInstruction(I(9, 1, 3, 0xffffu), 3, 0x80000000u, 0, 0x7fffffffu);  // addiu
   TestOneInstruction(I(10, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 1u);          // slti
-  TestOneInstruction(I(11, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 1u);          // sltiu (sign-extended immediate)
+  // This Wii interpreter zero-extends SLTIU's immediate. Exercise both
+  // sides of the 16-bit boundary so accidental sign extension is detected.
+  TestOneInstruction(I(11, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 0u);          // sltiu: high unsigned source
+  TestOneInstruction(I(11, 1, 3, 0xfffeu), 3, 0x0000fffdu, 0, 1u);          // sltiu: below 65534
+  TestOneInstruction(I(11, 1, 3, 0xfffeu), 3, 0x0000ffffu, 0, 0u);          // sltiu: above 65534
+  TestOneInstruction(I(11, 1, 3, 0x8000u), 3, 0x00007fffu, 0, 1u);          // sltiu: 0x8000 immediate
+  TestOneInstruction(I(11, 1, 3, 0x8000u), 3, 0x00008000u, 0, 0u);          // sltiu: equality
   TestOneInstruction(I(12, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x0000c00fu); // andi
   TestOneInstruction(I(13, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89abfdefu); // ori
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
