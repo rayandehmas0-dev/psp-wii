@@ -14,8 +14,6 @@ def main() -> int:
     targets = (
         ("PowerPCJitEmitter.h", source / "Wii/PowerPCJitEmitter.h"),
         ("PowerPCJitEmitter.cpp", source / "Wii/PowerPCJitEmitter.cpp"),
-        ("PowerPCJitRuntime.h", source / "Wii/PowerPCJitRuntime.h"),
-        ("PowerPCJitRuntime.cpp", source / "Wii/PowerPCJitRuntime.cpp"),
     )
 
     for name, destination in targets:
@@ -41,6 +39,8 @@ def main() -> int:
         (repo_root / "Wii/PowerPCJitCache.cpp", source / "Wii/PowerPCJitCache.cpp"),
         (repo_root / "Wii/PowerPCJitCacheWii.h", source / "Wii/PowerPCJitCacheWii.h"),
         (repo_root / "Wii/PowerPCJitCacheWii.cpp", source / "Wii/PowerPCJitCacheWii.cpp"),
+        (repo_root / "Wii/PowerPCJitRuntime.h", source / "Wii/PowerPCJitRuntime.h"),
+        (repo_root / "Wii/PowerPCJitRuntime.cpp", source / "Wii/PowerPCJitRuntime.cpp"),
         (repo_root / "Wii/tests/JitBlockBudgetTests.cpp",
          source / "Wii/tests/JitBlockBudgetTests.cpp"),
         (repo_root / "Wii/tests/PowerPCJitCacheTests.cpp",
