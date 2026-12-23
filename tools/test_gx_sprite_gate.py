@@ -25,6 +25,9 @@ def main() -> int:
         raise SystemExit("TryDrawSprite still allocates unused mip-level scratch arrays")
     if "texbufw[" in sprite or "texptr[" in sprite:
         raise SystemExit("TryDrawSprite still indexes the removed scratch arrays")
+    memo_test = (source / "Wii/tests/TestSpriteMemo.py").read_text(encoding="utf-8")
+    if "int textureBufferWidth=16;" not in memo_test or "uint8_t *texturePointer=" not in memo_test:
+        raise SystemExit("Sprite-memo regression fixture is not aligned with scalar scratch state")
     compiler = os.environ.get("CXX", "g++")
     with tempfile.TemporaryDirectory(prefix="gx-sprite-gate-") as tmp:
         binary = Path(tmp) / "gx-sprite-gate-test"
