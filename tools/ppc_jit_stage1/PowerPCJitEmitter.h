@@ -7,8 +7,7 @@
 namespace Wii {
 namespace Jit {
 
-// Stage 1 emits native Broadway code for a bounded, straight-line integer
-// subset. It deliberately does not execute or cache generated code yet.
+// Emit native Broadway code for a bounded, straight-line integer subset.
 enum class EmitStatus : uint8_t {
   Ok,
   InvalidArgument,
@@ -25,6 +24,11 @@ struct EmitResult {
 };
 
 static constexpr size_t kMaxBlockInstructions = 32;
+static constexpr size_t kMinJitBlockInstructions = 3;
+static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 6 + 8;
+
+// True only for integer instructions with exact parity against this Wii interpreter.
+bool IsSupportedInstruction(uint32_t guestWord);
 
 // Emit a callable PowerPC EABI function. At entry, r3 must point to a MIPSState
 // whose r[32] array begins at offset zero. The supplied offsets identify

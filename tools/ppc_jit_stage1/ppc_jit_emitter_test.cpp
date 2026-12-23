@@ -68,6 +68,7 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
                 "test MIPS state must have a contiguous word layout");
   uint32_t memory[34] = {};
   uint32_t host[32] = {};
+  uint32_t conditionRegister = 0;
   memcpy(memory, state, sizeof(memory));
   host[3] = 0;  // r3 is the base address of the test state.
 
@@ -125,6 +126,20 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
         const unsigned xo = (instruction >> 1) & 0x3ff;
         const unsigned rs = rt;
         switch (xo) {
+          case 0:    // cmpw (CR0)
+          case 32:   // cmplw (CR0)
+            {
+              const uint32_t lhs = host[ra];
+              const uint32_t rhs = host[rb];
+              const bool less = xo == 0 ? int32_t(lhs) < int32_t(rhs) : lhs < rhs;
+              const bool equal = lhs == rhs;
+              const uint32_t cr0 = less ? 8u : (equal ? 2u : 4u);
+              conditionRegister = cr0 << 28;
+            }
+            break;
+          case 19:  // mfcr
+            host[rt] = conditionRegister;
+            break;
           case 266:  // add
             host[rt] = host[ra] + host[rb];
             break;
@@ -235,12 +250,11 @@ int main() {
     assert(code[2] == 0x54a506feu);  // rlwinm r5,r5,0,27,31
   }
 
-  // The worst-case accepted block is 32 variable shifts at five PPC words
-  // each, followed by the seven-word state/timing epilogue.
+  // A signed/unsigned compare takes six PPC words at the worst case.
   uint32_t maximumBlock[Wii::Jit::kMaxBlockInstructions];
-  uint32_t maximumCode[Wii::Jit::kMaxBlockInstructions * 5 + 8];
+  uint32_t maximumCode[Wii::Jit::kMaxEmittedWords];
   for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
-    maximumBlock[i] = R(1, 2, 3, 0, 4);
+    maximumBlock[i] = R(1, 2, 3, 0, 42);
   for (size_t i = 0; i < sizeof(maximumCode) / sizeof(maximumCode[0]); ++i)
     maximumCode[i] = 0xa5a5a5a5u;
   result = Wii::Jit::EmitStraightLine(
@@ -250,7 +264,7 @@ int main() {
       maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
   assert(result.status == EmitStatus::Ok);
   assert(result.guestInstructions == Wii::Jit::kMaxBlockInstructions);
-  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 5 + 7);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 6 + 7);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
   // No generated store may modify the architecturally constant MIPS r0.
@@ -293,15 +307,14 @@ int main() {
   for (size_t i = 0; i < 16; ++i)
     assert(guarded[i] == 0xdeadbeefu);
 
-  // Signed add/addi can raise MIPS overflow exceptions, so they remain
-  // on the interpreter path until the JIT has exact exception semantics.
+  // This Wii interpreter implements ADD/ADDI with wrapping arithmetic.
   const uint32_t signedAddi[] = {I(8, 4, 5, 1)};
   result = Wii::Jit::EmitStraightLine(
       signedAddi, 1, startPC,
       int32_t(offsetof(TestMIPSStateLayout, pc)),
       int32_t(offsetof(TestMIPSStateLayout, downcount)),
       guarded, 16);
-  assert(result.status == EmitStatus::UnsupportedInstruction);
+  assert(result.status == EmitStatus::Ok);
 
   const uint32_t signedAdd[] = {R(4, 5, 6, 0, 32)};
   result = Wii::Jit::EmitStraightLine(
@@ -309,7 +322,7 @@ int main() {
       int32_t(offsetof(TestMIPSStateLayout, pc)),
       int32_t(offsetof(TestMIPSStateLayout, downcount)),
       guarded, 16);
-  assert(result.status == EmitStatus::UnsupportedInstruction);
+  assert(result.status == EmitStatus::Ok);
 
   // Memory operations remain on the interpreter path in this first tier.
   const uint32_t load[] = {I(35, 4, 5, 0)};
@@ -360,7 +373,10 @@ int main() {
   // Execute generated Broadway words in the host-side PPC semantic harness
   // and compare against expected MIPS results, including wraparound and
   // variable-shift counts with high bits set.
+  TestOneInstruction(I(8, 1, 3, 1), 3, 0x7fffffffu, 0, 0x80000000u);        // addi wrap
   TestOneInstruction(I(9, 1, 3, 0xffffu), 3, 0x80000000u, 0, 0x7fffffffu);  // addiu
+  TestOneInstruction(I(10, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 1u);          // slti
+  TestOneInstruction(I(11, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 1u);          // sltiu (sign-extended immediate)
   TestOneInstruction(I(12, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x0000c00fu); // andi
   TestOneInstruction(I(13, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89abfdefu); // ori
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
@@ -373,8 +389,12 @@ int main() {
   TestOneInstruction(R(1, 2, 3, 0, 6), 3, 0xffffffe1u, 0x80000002u, 0x40000001u); // srlv
   TestOneInstruction(R(1, 2, 3, 0, 7), 3, 0xffffffe1u, 0x80000003u, 0xc0000001u); // srav
 
+  TestOneInstruction(R(1, 2, 3, 0, 32), 3, 0x7fffffffu, 1u, 0x80000000u); // add wrap
   TestOneInstruction(R(1, 2, 3, 0, 33), 3, 0x7fffffffu, 0x80000002u, 1u); // addu
+  TestOneInstruction(R(1, 2, 3, 0, 34), 3, 2u, 3u, 0xffffffffu); // sub wrap
   TestOneInstruction(R(1, 2, 3, 0, 35), 3, 2u, 0x80000003u, 0x7fffffffu); // subu
+  TestOneInstruction(R(1, 2, 3, 0, 42), 3, 0xfffffffbu, 3u, 1u); // slt
+  TestOneInstruction(R(1, 2, 3, 0, 43), 3, 0xfffffffbu, 3u, 0u); // sltu
   TestOneInstruction(R(1, 2, 3, 0, 36), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x09a0c0efu); // and
   TestOneInstruction(R(1, 2, 3, 0, 37), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x8ffbfdffu); // or
   TestOneInstruction(R(1, 2, 3, 0, 38), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x865b3d10u); // xor
@@ -382,6 +402,8 @@ int main() {
 
   TestOneInstruction(R(1, 2, 0, 0, 33), 0, 0x7fffffffu, 0x80000002u, 0u); // writes to r0 are discarded
 
-  puts("PASS: Broadway emitter host tests (integer subset, PC/downcount epilogue, unsupported-op fallback, and no partial writes).");
+  assert(Wii::Jit::IsSupportedInstruction(I(8, 1, 2, 1)));
+  assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
+  puts("PASS: Broadway emitter host tests (expanded ALU, comparisons, timing epilogue, unsupported-op fallback).");
   return 0;
 }

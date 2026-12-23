@@ -5,10 +5,6 @@ namespace Wii {
 namespace Jit {
 namespace {
 
-// A variable shift emits two register loads, a five-bit shift-mask,
-// the native shift, and a destination store (five words total).
-static constexpr size_t kMaxEmittedWords =
-    kMaxBlockInstructions * 5 + 8;
 static constexpr uint32_t kPPCBlr = 0x4e800020u;
 
 inline uint32_t DForm(unsigned opcode, unsigned rt, unsigned ra, int32_t imm) {
@@ -35,6 +31,15 @@ inline uint32_t Rlwinm(unsigned rs, unsigned ra, unsigned sh,
   return (21u << 26) | (uint32_t(rs & 31) << 21) |
       (uint32_t(ra & 31) << 16) | (uint32_t(sh & 31) << 11) |
       (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
+}
+
+inline uint32_t XFormCompare(unsigned ra, unsigned rb, unsigned xo) {
+  return (31u << 26) | (uint32_t(ra & 31) << 16) |
+      (uint32_t(rb & 31) << 11) | (uint32_t(xo) << 1);
+}
+
+inline uint32_t XFormMFCR(unsigned destination) {
+  return (31u << 26) | (uint32_t(destination & 31) << 21) | (19u << 1);
 }
 
 inline bool FitsSigned16(int32_t value) {
@@ -71,17 +76,30 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   const int32_t simm = int32_t(int16_t(op & 0xffffu));
   const uint32_t uimm = op & 0xffffu;
 
-  // Immediate arithmetic and bitwise operations.
-  if (primary == 9 || primary == 12 || primary == 13 || primary == 14) {
+  // The Wii interpreter's ADDI handler wraps just like ADDIU; it does not
+  // dispatch an overflow exception, so these encodings share PPC ADDI.
+  if (primary == 8 || primary == 9 || primary == 12 ||
+      primary == 13 || primary == 14) {
     LoadGuestRegister(words, count, rs, 4);
-    if (primary == 9)
-      Append(words, count, DForm(14, 6, 4, simm));  // addiu
+    if (primary == 8 || primary == 9)
+      Append(words, count, DForm(14, 6, 4, simm));  // addi/addiu
     else if (primary == 12)
       Append(words, count, DForm(28, 4, 6, int32_t(uimm)));  // andi.
     else if (primary == 13)
       Append(words, count, DForm(24, 4, 6, int32_t(uimm)));  // ori
     else
       Append(words, count, DForm(26, 4, 6, int32_t(uimm)));  // xori
+    StoreGuestRegister(words, count, rt, 6);
+    return true;
+  }
+
+  if (primary == 10 || primary == 11) {  // slti/sltiu
+    LoadGuestRegister(words, count, rs, 4);
+    // The PSP interpreter sign-extends the immediate for both instructions.
+    Append(words, count, DForm(14, 5, 0, simm));  // addi r5,r0,simm
+    Append(words, count, XFormCompare(4, 5, primary == 10 ? 0 : 32));
+    Append(words, count, XFormMFCR(6));
+    Append(words, count, Rlwinm(6, 6, 1, 31, 31));  // extract CR0.LT
     StoreGuestRegister(words, count, rt, 6);
     return true;
   }
@@ -134,20 +152,26 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       StoreGuestRegister(words, count, rd, 6);
       return true;
 
+    case 32:  // add (wrapping behavior matches this interpreter)
     case 33:  // addu
+    case 34:  // sub (wrapping behavior matches this interpreter)
     case 35:  // subu
     case 36:  // and
     case 37:  // or
     case 38:  // xor
     case 39:  // nor
+    case 42:  // slt
+    case 43:  // sltu
       if (shamt != 0)
         return false;
       LoadGuestRegister(words, count, rs, 4);
       LoadGuestRegister(words, count, rt, 5);
       switch (fn) {
+        case 32:
         case 33:
-          Append(words, count, XFormArithmetic(6, 4, 5, 266));
+          Append(words, count, XFormArithmetic(6, 4, 5, 266));  // add
           break;
+        case 34:
         case 35:
           // subf r6,r5,r4 computes r4-r5.
           Append(words, count, XFormArithmetic(6, 5, 4, 40));
@@ -161,8 +185,14 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
         case 38:
           Append(words, count, XFormLogical(4, 6, 5, 316));
           break;
-        default:
+        case 39:
           Append(words, count, XFormLogical(4, 6, 5, 124));
+          break;
+        case 42:
+        case 43:
+          Append(words, count, XFormCompare(4, 5, fn == 42 ? 0 : 32));
+          Append(words, count, XFormMFCR(6));
+          Append(words, count, Rlwinm(6, 6, 1, 31, 31));
           break;
       }
       StoreGuestRegister(words, count, rd, 6);
@@ -174,6 +204,12 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 }
 
 }  // namespace
+
+bool IsSupportedInstruction(uint32_t guestWord) {
+  uint32_t staged[8] = {};
+  size_t count = 0;
+  return EmitOne(guestWord, staged, &count);
+}
 
 EmitResult EmitStraightLine(const uint32_t *guestWords,
                             size_t guestWordCount,
