@@ -96,7 +96,13 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   if (primary == 10 || primary == 11) {  // slti/sltiu
     LoadGuestRegister(words, count, rs, 4);
     // The PSP interpreter sign-extends the immediate for both instructions.
-    Append(words, count, DForm(14, 5, 0, simm));  // addi r5,r0,simm
+    if (primary == 10) {
+      Append(words, count, DForm(14, 5, 0, simm));  // addi r5,r0,simm
+    } else {
+      // Match this Wii interpreter's SLTIU implementation: it compares
+      // against a zero-extended 16-bit immediate (not sign-extended).
+      Append(words, count, DForm(24, 5, 0, int32_t(uimm)));  // ori r5,r0,uimm
+    }
     Append(words, count, XFormCompare(4, 5, primary == 10 ? 0 : 32));
     Append(words, count, XFormMFCR(6));
     Append(words, count, Rlwinm(6, 6, 1, 31, 31));  // extract CR0.LT
