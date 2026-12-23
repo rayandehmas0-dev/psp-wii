@@ -101,7 +101,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     } else {
       // Match this Wii interpreter's SLTIU implementation: it compares
       // against a zero-extended 16-bit immediate (not sign-extended).
-      Append(words, count, DForm(24, 5, 0, int32_t(uimm)));  // ori r5,r0,uimm
+      Append(words, count, DForm(24, 0, 5, int32_t(uimm)));  // ori r5,r0,uimm
     }
     Append(words, count, XFormCompare(4, 5, primary == 10 ? 0 : 32));
     Append(words, count, XFormMFCR(6));
