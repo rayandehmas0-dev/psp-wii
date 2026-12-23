@@ -63,6 +63,27 @@ def main() -> int:
     else:
         print("GX sprite admission gate is already updated")
 
+    # TryDrawSprite supports only mip level zero, so eight-entry arrays
+    # waste stack space and zero-fill work. Keep the one live texture value
+    # in scalars; all other texture formats/states still use the reference path.
+    text = rasterizer.read_text(encoding="utf-8")
+    sprite_start = text.find("bool TryDrawSprite(")
+    sprite_end = text.find("\\n// Draws triangle", sprite_start)
+    if sprite_start < 0 or sprite_end < 0:
+        raise SystemExit("Could not isolate the Wii TryDrawSprite function")
+    sprite = text[sprite_start:sprite_end]
+    array_decl = "int texbufw[8]{};u8 *texptr[8]{};"
+    scalar_decl = "int textureBufferWidth=0;u8 *texturePointer=nullptr;"
+    if array_decl in sprite:
+        sprite = sprite.replace(array_decl, scalar_decl, 1)
+        sprite = sprite.replace("texbufw[0]", "textureBufferWidth")
+        sprite = sprite.replace("texptr[0]", "texturePointer")
+        text = text[:sprite_start] + sprite + text[sprite_end:]
+        rasterizer.write_text(text, encoding="utf-8")
+        print("Removed unused mip-level scratch arrays from TryDrawSprite")
+    elif scalar_decl not in sprite:
+        raise SystemExit("TryDrawSprite texture scratch declaration is unexpected")
+
     return 0
 
 
