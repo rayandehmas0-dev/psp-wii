@@ -17,7 +17,7 @@ def main() -> int:
         raise SystemExit("GX sprite eligibility test or header is missing")
     rasterizer = (source / "GPU/Software/Rasterizer.cpp").read_text(encoding="utf-8")
     start = rasterizer.find("bool TryDrawSprite(")
-    end = rasterizer.find("\\n// Draws triangle", start)
+    end = rasterizer.find("\n// Draws triangle", start)
     if start < 0 or end < 0:
         raise SystemExit("Wii TryDrawSprite function is missing")
     sprite = rasterizer[start:end]
