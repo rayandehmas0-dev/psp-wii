@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the first, non-executing Broadway code-emitter stage into upstream."""
+"""Install Broadway JIT runtime integration and guarded interpreter dispatch."""
 from pathlib import Path
 import shutil
 import sys
@@ -14,6 +14,8 @@ def main() -> int:
     targets = (
         ("PowerPCJitEmitter.h", source / "Wii/PowerPCJitEmitter.h"),
         ("PowerPCJitEmitter.cpp", source / "Wii/PowerPCJitEmitter.cpp"),
+        ("PowerPCJitRuntime.h", source / "Wii/PowerPCJitRuntime.h"),
+        ("PowerPCJitRuntime.cpp", source / "Wii/PowerPCJitRuntime.cpp"),
     )
 
     for name, destination in targets:
@@ -63,6 +65,7 @@ def main() -> int:
     emitter_entry = "  Wii/PowerPCJitEmitter.cpp\n"
     cache_entry = "  Wii/PowerPCJitCache.cpp\n"
     cache_wii_entry = "  Wii/PowerPCJitCacheWii.cpp\n"
+    runtime_entry = "  Wii/PowerPCJitRuntime.cpp\n"
     if emitter_entry not in text:
         if text.count(marker) != 1:
             raise SystemExit("Expected exactly one Wii/Runtime.cpp source-list anchor")
@@ -78,7 +81,43 @@ def main() -> int:
             raise SystemExit("Expected exactly one generic JIT cache source entry")
         text = text.replace(cache_entry, cache_entry + cache_wii_entry, 1)
         print("Registered Wii/PowerPCJitCacheWii.cpp in Wii/Sources.cmake")
+    if runtime_entry not in text:
+        if text.count(cache_wii_entry) != 1:
+            raise SystemExit("Expected exactly one Wii cache adapter source entry")
+        text = text.replace(cache_wii_entry, cache_wii_entry + runtime_entry, 1)
+        print("Registered Wii/PowerPCJitRuntime.cpp in Wii/Sources.cmake")
     manifest.write_text(text, encoding="utf-8")
+
+    # Connect the runtime to the actual MIPS interpreter loop. Eligibility and
+    # timing guards live in TryRunBlock; all failed candidates stay interpreted.
+    run_loop = source / "Core/MIPS/MIPSTables.cpp"
+    run_text = run_loop.read_text(encoding="utf-8")
+    include_marker = '#include "Wii/Runtime.h"\n'
+    jit_include = '#include "Wii/PowerPCJitRuntime.h"\n'
+    if jit_include not in run_text:
+        if run_text.count(include_marker) != 1:
+            raise SystemExit("Expected exactly one Wii Runtime include anchor in MIPSTables.cpp")
+        run_text = run_text.replace(include_marker, include_marker + jit_include, 1)
+        print("Added Broadway JIT runtime include")
+
+    dispatch_marker = "bool wasInDelaySlot = curMips->inDelaySlot;\n"
+    dispatch_code = """#if !defined(_DEBUG)
+                if (Wii::Jit::TryRunBlock(curMips, fetch, globalTicks,
+                                          hostCheck, traceInstructions,
+                                          wasInDelaySlot,
+                                          Wii::EmulationStopRequested())) {
+                  if (CoreTiming::GetTicksFromDowncount(curMips->downcount) > globalTicks)
+                    return 1;
+                  continue;
+                }
+#endif
+"""
+    if "Wii::Jit::TryRunBlock(curMips" not in run_text:
+        if run_text.count(dispatch_marker) != 1:
+            raise SystemExit("Expected exactly one MIPS delay-slot dispatch anchor")
+        run_text = run_text.replace(dispatch_marker, dispatch_marker + dispatch_code, 1)
+        print("Connected bounded JIT dispatch to MIPSInterpret_RunUntil")
+    run_loop.write_text(run_text, encoding="utf-8")
 
     return 0
 
