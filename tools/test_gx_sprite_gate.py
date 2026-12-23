@@ -15,6 +15,16 @@ def main() -> int:
     header = source / "Wii/GXSpriteEligibility.h"
     if not test_cpp.is_file() or not header.is_file():
         raise SystemExit("GX sprite eligibility test or header is missing")
+    rasterizer = (source / "GPU/Software/Rasterizer.cpp").read_text(encoding="utf-8")
+    start = rasterizer.find("bool TryDrawSprite(")
+    end = rasterizer.find("\\n// Draws triangle", start)
+    if start < 0 or end < 0:
+        raise SystemExit("Wii TryDrawSprite function is missing")
+    sprite = rasterizer[start:end]
+    if "int textureBufferWidth=0;u8 *texturePointer=nullptr;" not in sprite:
+        raise SystemExit("TryDrawSprite still allocates unused mip-level scratch arrays")
+    if "texbufw[" in sprite or "texptr[" in sprite:
+        raise SystemExit("TryDrawSprite still indexes the removed scratch arrays")
     compiler = os.environ.get("CXX", "g++")
     with tempfile.TemporaryDirectory(prefix="gx-sprite-gate-") as tmp:
         binary = Path(tmp) / "gx-sprite-gate-test"
