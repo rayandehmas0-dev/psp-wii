@@ -29,7 +29,7 @@ Supported operations:
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
 dispatching overflow exceptions; the generated instructions match that actual
 interpreter behavior. Host semantic tests cover signed/unsigned comparisons,
-negative values and sign-extended SLTIU immediates.
+negative values and the Wii interpreter's zero-extended SLTIU immediate semantics, including values around 0x8000 and 0xFFFF.
 
 ## Fallback and validation
 
