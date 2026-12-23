@@ -68,7 +68,7 @@ def main() -> int:
     # in scalars; all other texture formats/states still use the reference path.
     text = rasterizer.read_text(encoding="utf-8")
     sprite_start = text.find("bool TryDrawSprite(")
-    sprite_end = text.find("\\n// Draws triangle", sprite_start)
+    sprite_end = text.find("\n// Draws triangle", sprite_start)
     if sprite_start < 0 or sprite_end < 0:
         raise SystemExit("Could not isolate the Wii TryDrawSprite function")
     sprite = text[sprite_start:sprite_end]
