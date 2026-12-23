@@ -84,6 +84,27 @@ def main() -> int:
     elif scalar_decl not in sprite:
         raise SystemExit("TryDrawSprite texture scratch declaration is unexpected")
 
+    # The upstream memo regression fixture extracts this function body and
+    # supplies its own scratch declarations. Keep that fixture aligned with
+    # the scalar implementation so it continues testing the real code.
+    memo_test = source / "Wii/tests/TestSpriteMemo.py"
+    if memo_test.is_file():
+        test_text = memo_test.read_text(encoding="utf-8")
+        old_setup = """bool textured=true;int texbufw[8]={16};
+ uint8_t *texptr[8]={Wii::addressSpace.ram};
+ if(feedback)texptr[0]=Wii::addressSpace.vram;"""
+        new_setup = """bool textured=true;int textureBufferWidth=16;
+ uint8_t *texturePointer=Wii::addressSpace.ram;
+ if(feedback)texturePointer=Wii::addressSpace.vram;"""
+        if old_setup in test_text:
+            test_text = test_text.replace(old_setup, new_setup, 1)
+            test_text = test_text.replace("texbufw[0]", "textureBufferWidth")
+            test_text = test_text.replace("texptr[0]", "texturePointer")
+            memo_test.write_text(test_text, encoding="utf-8")
+            print("Updated extracted sprite-memo fixture for scalar texture state")
+        elif new_setup not in test_text:
+            raise SystemExit("Sprite-memo test scratch setup is unexpected")
+
     return 0
 
 
