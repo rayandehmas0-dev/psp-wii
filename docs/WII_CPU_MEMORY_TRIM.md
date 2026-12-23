@@ -11,8 +11,11 @@
 - The performance profile continues to disable logging, the overlay, CPU
   profiling, and diagnostic trace by default.
 - The Broadway emitter uses a fixed 672-byte stack staging buffer during
-  compilation and has no heap allocation or persistent code cache in this
-  first stage.
+  compilation and performs no heap allocation. The runtime code cache is a
+  fixed 51.2 KiB executable buffer plus bounded metadata; it never grows.
+- JIT cache misses no longer zero-fill the full guest-word/output arrays before
+  writing them: only initialized instruction and emitted-code ranges are read.
+  The emitter's private staging arrays follow the same write-before-read rule.
 
 ## Memory intentionally retained
 
