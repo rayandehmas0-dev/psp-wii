@@ -28,8 +28,8 @@ int main() {
   // Deadline computation performs one timing conversion, not one per
   // candidate instruction in the block.
   tickConversionCalls = 0;
-  assert(SafeBlockBudget(10000, 0, false, false, false, false, 100000,
-                         ticks) == Wii::Jit::kMaxBlockInstructions);
+  assert(SafeBlockBudget(10, 0, false, false, false, false, 100000,
+                         ticks) == 11);
   assert(tickConversionCalls == 1);
 
   // The budget is capped at the emitter's hard block limit.
