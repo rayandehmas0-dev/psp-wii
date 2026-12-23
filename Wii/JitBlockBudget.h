@@ -29,14 +29,16 @@ size_t SafeBlockBudget(int downcount, unsigned hostCheck,
   if (budget > kMaxBlockInstructions)
     budget = kMaxBlockInstructions;
 
-  size_t safe = 0;
-  for (size_t count = 1; count <= budget; ++count) {
-    const int64_t after = int64_t(downcount) - int64_t(count);
-    if (ticksFromDowncount(int(after)) > globalTicks)
-      break;
-    safe = count;
-  }
-  return safe;
+  // Wii CoreTiming maps each consumed guest cycle to exactly one tick:
+  // ticks(downcount - n) == ticks(downcount) + n. Calculate the deadline
+  // allowance once instead of calling the timing conversion up to 32 times.
+  const uint64_t currentTicks = ticksFromDowncount(downcount);
+  if (currentTicks >= globalTicks)
+    return 0;
+  const uint64_t byDeadline = globalTicks - currentTicks;
+  if (byDeadline < budget)
+    budget = size_t(byDeadline);
+  return budget;
 }
 
 }  // namespace Jit
