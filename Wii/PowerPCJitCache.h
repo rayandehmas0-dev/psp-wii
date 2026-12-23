@@ -24,6 +24,10 @@ public:
   const uint32_t *Find(uint32_t guestPC, const uint32_t *guestWords,
                        size_t guestWordCount,
                        size_t *codeWordCount = nullptr) const;
+  const uint32_t *FindByPC(uint32_t guestPC, size_t maxGuestWordCount,
+                           const uint32_t **sourceWords,
+                           size_t *guestWordCount,
+                           size_t *codeWordCount) const;
   const uint32_t *Store(uint32_t guestPC, const uint32_t *guestWords,
                         size_t guestWordCount, const uint32_t *codeWords,
                         size_t codeWordCount);
