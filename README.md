@@ -11,15 +11,19 @@ This repository builds a native Nintendo Wii Homebrew Channel executable from th
 
 The build applies `tools/apply_hotpath_patch.py` and `tools/apply_psp_library_patch.py` to the pinned upstream source. Selected interpreter, guest-memory, GE, vertex, lighting, clipping and rasterizer translation units are compiled with `-O3`, while IEEE arithmetic and guest-memory ordering are preserved. The PSP library patch adds `.PBP` discovery and a bounds-checked PBP section-offset preflight, and changes the browser's default library folder to `psp/games/`.
 
-## Broadway JIT — Stage 1
+## Broadway JIT — experimental runtime stage
 
-The build now compiles an experimental Broadway PowerPC code emitter for a
-small straight-line MIPS integer subset and runs host regression tests for its
-instruction encodings. This is a code-generation milestone only: generated
-blocks are not dispatched or executed at runtime. The interpreter remains the
-active CPU backend, and no FPS gain is claimed. See
-docs/BROADWAY_JIT_STAGE1.md for the remaining cache, invalidation, timing,
-differential-test, and real-Wii hardware gates.
+A guarded Broadway PowerPC JIT is now connected to the Wii `MIPSInterpret_RunUntil()` execution loop. It compiles and executes bounded straight-line blocks of supported Allegrex integer instructions (currently a limited ALU subset). The runtime uses a fixed 64-slot code cache, checks cached guest instruction words against live memory before reuse, synchronizes Wii data/instruction caches after code publication, and respects the active instruction budget and interpreter stop/timing boundaries.
+
+This is **not** a complete Allegrex JIT. Loads/stores, branches and delay slots, VFPU/coprocessor operations, traps, and unsupported instructions still fall back to the interpreter. Debug/full-trace paths also bypass the JIT. Host-side semantic tests validate the emitted PowerPC subset with a test interpreter; they do not execute Broadway machine code. A Wii cross-build verifies compilation and DOL packaging, not execution on physical hardware. No FPS improvement or game-compatibility guarantee is claimed. See `docs/BROADWAY_JIT_STAGE1.md`.
+
+## GE → GX status
+
+The Wii backend has a narrow guarded GX sprite bridge for selected large, axis-aligned, non-feedback sprite states. Unsupported blend, depth, and stencil states are rejected before attempting that path and remain on the software renderer. General PSP triangles, lines, and points still use the software transform/rasterization path. The sprite bridge performs EFB readback, so its net performance benefit must be measured. This is not a complete PSP GE-to-GX renderer. See `docs/GE_TO_GX_STAGE0_AUDIT.md`.
+
+## Memory and runtime status
+
+The runtime avoids hidden half-second performance-snapshot sampling when the performance overlay is disabled, while retaining the periodic memory-pressure check. This reduces bookkeeping overhead; it does not establish total Wii process RAM use or prove a sub-40 MiB footprint. Guest PSP RAM/VRAM are not the same as the host Wii process's total memory consumption. Actual MEM1/MEM2 usage and peak allocation still require instrumentation and hardware measurement. See `docs/WII_CPU_MEMORY_TRIM.md`.
 
 ## Conservative build options
 
@@ -32,7 +36,7 @@ differential-test, and real-Wii hardware gates.
 
 The workflow runs focused host-side regression checks, cross-compiles the Wii target, validates the DOL structure, then packages the executable with the required assets and runtime profile.
 
-Host tests do not prove crash-free operation or performance on a physical Wii. This source still uses the MIPS interpreter and software GPU for most rendering; it does not contain a complete MIPS-to-PPC JIT or a full PSP GE-to-GX backend.
+Passing CI does not prove crash-free operation, real-Wii JIT execution, game compatibility, or performance. Physical Wii testing is still required for executable-memory/cache behavior, graphics correctness, audio timing, memory peaks, and measured frame pacing.
 
 ## Install
 
@@ -53,12 +57,8 @@ Copy both `apps/` and `psp/` to the root of the FAT32 SD/USB device. The browser
 
 PBP support here includes filename discovery and structural preflight of the eight section offsets before the upstream PPSSPP loader receives the file. It does not, by itself, prove that every PBP subtype or protected PSN package can run. Keep the original DOL as a backup until the new build has been tested on a real Wii.
 
-The Wii runtime trim also gates the half-second PerfSnapshot sampling behind
-the performance-overlay setting. With the shipped overlay disabled, this
-bookkeeping is skipped; the separate two-second memory-pressure check remains
-active so disposable caches can still be released under heap pressure. See
-docs/WII_CPU_MEMORY_TRIM.md for the memory allocations intentionally retained.
+## Performance notes and remaining work
 
-## Performance notes
+The profile preserves movies and buffer effects, disables overlays and logging during normal play, and enables only GX paths already guarded by runtime checks. The next engineering work is to expand JIT coverage only with correct memory/exception/delay-slot semantics and differential tests; extend GX drawing only where framebuffer equivalence can be checked; add reliable MEM1/MEM2 and frame-time instrumentation; and validate audio, input, saves, and game compatibility on physical Wii hardware.
 
-The profile preserves movies and buffer effects, disables overlays and logging during normal play, and enables only the GX paths already guarded by the source's runtime checks. No FPS or compatibility guarantees are made. Real Wii measurements are required before changing more aggressive compiler or hardware-specific options.
+No 30/60 FPS, full-speed, 1.5× quality, sub-40 MiB RAM, or universal compatibility target is a measured result at this stage.
