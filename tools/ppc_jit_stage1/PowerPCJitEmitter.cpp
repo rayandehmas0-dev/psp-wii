@@ -142,6 +142,26 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     return true;
   }
 
+  // SPECIAL3 bitfield operations. EXT extracts a bounded low-width field
+  // after a logical shift; INS inserts source low bits into the destination.
+  if (primary == 31 && ((op & 63u) == 0u || (op & 63u) == 4u)) {
+    if ((op & 63u) == 0u) {  // ext
+      const unsigned size = rd + 1;
+      if (shamt + size > 32)
+        return false;
+      LoadGuestRegister(words, count, rs, 4);
+      Append(words, count, Rlwinm(4, 6, (32 - shamt) & 31, 32 - size, 31));
+    } else {  // ins
+      if (shamt > rd)
+        return false;
+      LoadGuestRegister(words, count, rt, 6);
+      LoadGuestRegister(words, count, rs, 4);
+      Append(words, count, Rlwimi(4, 6, shamt, 31 - rd, 31 - shamt));
+    }
+    StoreGuestRegister(words, count, rt, 6);
+    return true;
+  }
+
   // Allegrex byte shuffles are SPECIAL3/ALLEGREX0 encodings.
   // Four rotate-and-mask operations build the exact byte permutation.
   if (primary == 31 && (op & 63u) == 32u &&
