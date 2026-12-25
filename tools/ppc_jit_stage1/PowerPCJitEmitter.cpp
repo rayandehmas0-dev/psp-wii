@@ -40,6 +40,13 @@ inline uint32_t Rlwimi(unsigned rs, unsigned ra, unsigned sh,
       (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
 }
 
+inline uint32_t Rlwnm(unsigned rs, unsigned ra, unsigned rb,
+                      unsigned mb, unsigned me) {
+  return (23u << 26) | (uint32_t(rs & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(rb & 31) << 11) |
+      (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
+}
+
 inline uint32_t XFormCompare(unsigned ra, unsigned rb, unsigned xo) {
   return (31u << 26) | (uint32_t(ra & 31) << 16) |
       (uint32_t(rb & 31) << 11) | (uint32_t(xo) << 1);
@@ -189,16 +196,19 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 
   switch (fn) {
     case 0:  // sll
-    case 2:  // srl
+    case 2:  // srl / rotr
     case 3:  // sra
-      if (rs != 0)
+      if ((fn == 2 && rs > 1) || (fn != 2 && rs != 0))
         return false;
       LoadGuestRegister(words, count, rt, 4);
       if (fn == 0) {
         Append(words, count, Rlwinm(4, 6, shamt, 0, 31 - shamt));
-      } else if (fn == 2) {
+      } else if (fn == 2 && rs == 0) {
         const unsigned rotate = (32 - shamt) & 31;
         Append(words, count, Rlwinm(4, 6, rotate, shamt, 31));
+      } else if (fn == 2) {  // rotr: rotate right by SH.
+        const unsigned rotate = (32 - shamt) & 31;
+        Append(words, count, Rlwinm(4, 6, rotate, 0, 31));
       } else {
         // srawi RA,RS,SH (XO=824).
         Append(words, count, XFormLogical(4, 6, shamt, 824));
@@ -207,18 +217,23 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       return true;
 
     case 4:  // sllv
-    case 6:  // srlv
+    case 6:  // srlv / rotrv
     case 7:  // srav
-      if (shamt != 0)
+      if ((fn == 6 && shamt > 1) || (fn != 6 && shamt != 0))
         return false;
       LoadGuestRegister(words, count, rt, 4);
       LoadGuestRegister(words, count, rs, 5);
       // MIPS variable shifts use only the low five bits. PowerPC variable
-      // shifts can treat a set sixth shift bit as an out-of-range shift and
-      // return zero, so explicitly mask the guest count before dispatch.
+      // shifts can treat a set sixth shift bit as an out-of-range shift.
       Append(words, count, Rlwinm(5, 5, 0, 27, 31));
-      Append(words, count, XFormLogical(
-          4, 6, 5, fn == 4 ? 24 : (fn == 6 ? 536 : 792)));
+      if (fn == 6 && shamt == 1) {
+        // rotrv: negate the masked count, then rotate left by -count.
+        Append(words, count, DForm(8, 5, 5, 0));  // subfic r5,r5,0
+        Append(words, count, Rlwnm(4, 6, 5, 0, 31));
+      } else {
+        Append(words, count, XFormLogical(
+            4, 6, 5, fn == 4 ? 24 : (fn == 6 ? 536 : 792)));
+      }
       StoreGuestRegister(words, count, rd, 6);
       return true;
 
