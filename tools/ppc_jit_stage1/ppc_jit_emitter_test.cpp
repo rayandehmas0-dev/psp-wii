@@ -111,6 +111,9 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
     const uint32_t uimm = instruction & 0xffffu;
 
     switch (primary) {
+      case 8:  // subfic
+        host[rt] = uint32_t(simm) - host[ra];
+        break;
       case 16: {  // bc, restricted to emitter's internal BO=12 branches.
         const unsigned bo = (instruction >> 21) & 31;
         const unsigned bi = (instruction >> 16) & 31;
@@ -148,6 +151,12 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
           host[rt] = memory[address / 4];
         else
           memory[address / 4] = host[rt];
+        break;
+      }
+      case 23: {  // rlwnm
+        const unsigned begin = (instruction >> 6) & 31;
+        const unsigned end = (instruction >> 1) & 31;
+        host[ra] = RotateLeft(host[rt], host[rb] & 31) & PPCMask(begin, end);
         break;
       }
       case 20: {  // rlwimi
@@ -481,6 +490,12 @@ int main() {
   TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl
   TestOneInstruction(R(0, 2, 3, 4, 3), 3, 0, 0x81234567u, 0xf8123456u);     // sra
 
+  TestOneInstruction(R(1, 2, 3, 8, 2), 3, 0, 0x12345678u, 0x78123456u);     // rotr
+  TestOneInstruction(R(1, 2, 3, 0, 2), 3, 0, 0x89abcdefu, 0x89abcdefu);     // rotr by zero
+  TestOneInstruction(R(1, 2, 3, 1, 6), 3, 0xffffffe1u, 0x12345678u, 0x091a2b3cu); // rotrv count masked
+  TestOneInstruction(R(1, 2, 3, 1, 6), 3, 0u, 0x80000001u, 0x80000001u);    // rotrv zero
+  TestOneInstruction(R(1, 2, 3, 1, 6), 3, 31u, 0x80000001u, 0x00000003u);   // rotrv 31
+
   TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
   TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
 
@@ -551,6 +566,8 @@ int main() {
   assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 24, 32)));  // seh
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 22)));   // clz
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 23)));   // clo
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 8, 2)));   // rotr
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 1, 6)));   // rotrv
   assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 44)));   // max
   assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 45)));   // min
   assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
