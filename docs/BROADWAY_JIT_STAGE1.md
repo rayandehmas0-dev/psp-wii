@@ -26,7 +26,7 @@ Supported operations:
 - `seb`, `seh`, `clz`, `clo` (Allegrex sign extension and leading-bit counts)
 - `wsbh`, `wsbw` (Allegrex byte-lane shuffles via PowerPC rotate-mask instructions)
 - `sll`, `srl`, `sra`, `sllv`, `srlv`, `srav`
-- `add`, `addu`, `sub`, `subu`, `slt`, `sltu`
+- `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
 
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
