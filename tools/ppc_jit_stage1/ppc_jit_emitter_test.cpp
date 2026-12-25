@@ -49,6 +49,13 @@ uint32_t RotateLeft(uint32_t value, unsigned amount) {
   return amount == 0 ? value : (value << amount) | (value >> (32 - amount));
 }
 
+uint32_t CountLeadingZeros(uint32_t value) {
+  unsigned count = 0;
+  while (count < 32 && (value & (0x80000000u >> count)) == 0)
+    ++count;
+  return count;
+}
+
 uint32_t PPCMask(unsigned begin, unsigned end) {
   uint32_t mask = 0;
   for (unsigned bit = begin & 31;; bit = (bit + 1) & 31) {
@@ -160,6 +167,15 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
             break;
           case 824:  // srawi
             host[ra] = ArithmeticShiftRight(host[rs], rb);
+            break;
+          case 954:  // extsb
+            host[ra] = uint32_t(int32_t(int8_t(host[rs] & 0xffu)));
+            break;
+          case 922:  // extsh
+            host[ra] = uint32_t(int32_t(int16_t(host[rs] & 0xffffu)));
+            break;
+          case 26:   // cntlzw
+            host[ra] = CountLeadingZeros(host[rs]);
             break;
           case 24:  // slw
             host[ra] = (host[rb] & 0x20u) ? 0 : host[rs] << (host[rb] & 31);
@@ -414,6 +430,13 @@ int main() {
   TestOneInstruction(R(0, 2, 3, 7, 0), 3, 0, 0x01234567u, 0x91a2b380u);     // sll
   TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl
   TestOneInstruction(R(0, 2, 3, 4, 3), 3, 0, 0x81234567u, 0xf8123456u);     // sra
+
+  TestOneInstruction(R(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
+  TestOneInstruction(R(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
+  TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0x00000010u, 0, 27u);              // clz
+  TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0u, 0, 32u);                       // clz zero
+  TestOneInstruction(R(1, 0, 3, 0, 23), 3, 0xfffffff0u, 0, 28u);              // clo
+  TestOneInstruction(R(1, 0, 3, 0, 23), 3, 0xffffffffu, 0, 32u);              // clo all ones
   TestOneInstruction(R(1, 2, 3, 0, 4), 3, 0xffffffe1u, 0x40000001u, 0x80000002u); // sllv
   TestOneInstruction(R(1, 2, 3, 0, 6), 3, 0xffffffe1u, 0x80000002u, 0x40000001u); // srlv
   TestOneInstruction(R(1, 2, 3, 0, 7), 3, 0xffffffe1u, 0x80000003u, 0xc0000001u); // srav
@@ -432,6 +455,10 @@ int main() {
   TestOneInstruction(R(1, 2, 0, 0, 33), 0, 0x7fffffffu, 0x80000002u, 0u); // writes to r0 are discarded
 
   assert(Wii::Jit::IsSupportedInstruction(I(8, 1, 2, 1)));
+  assert(Wii::Jit::IsSupportedInstruction(R(0, 2, 3, 16, 32)));  // seb
+  assert(Wii::Jit::IsSupportedInstruction(R(0, 2, 3, 24, 32)));  // seh
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 22)));   // clz
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 23)));   // clo
   assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
   puts("PASS: Broadway emitter host tests (expanded ALU, comparisons, timing epilogue, unsupported-op fallback).");
   return 0;
