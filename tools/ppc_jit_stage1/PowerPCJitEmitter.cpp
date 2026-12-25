@@ -45,6 +45,11 @@ inline uint32_t XFormCompare(unsigned ra, unsigned rb, unsigned xo) {
       (uint32_t(rb & 31) << 11) | (uint32_t(xo) << 1);
 }
 
+inline uint32_t BForm(unsigned bo, unsigned bi, int32_t displacement) {
+  return (16u << 26) | (uint32_t(bo & 31) << 21) |
+      (uint32_t(bi & 31) << 16) | (uint32_t(displacement) & 0xfffcu);
+}
+
 inline uint32_t XFormMFCR(unsigned destination) {
   return (31u << 26) | (uint32_t(destination & 31) << 21) | (19u << 1);
 }
@@ -227,6 +232,8 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     case 39:  // nor
     case 42:  // slt
     case 43:  // sltu
+    case 44:  // max (signed)
+    case 45:  // min (signed)
       if (shamt != 0)
         return false;
       LoadGuestRegister(words, count, rs, 4);
@@ -258,6 +265,15 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
           Append(words, count, XFormCompare(4, 5, fn == 42 ? 0 : 32));
           Append(words, count, XFormMFCR(6));
           Append(words, count, Rlwinm(6, 6, 1, 31, 31));
+          break;
+        case 44:
+        case 45:
+          // Signed max/min use an internal PPC conditional branch. This is
+          // host control flow only; the guest block remains straight-line.
+          Append(words, count, XFormCompare(4, 5, 0));  // cmpw r4,r5
+          Append(words, count, XFormLogical(4, 6, 4, 444));  // mr r6,r4
+          Append(words, count, BForm(12, fn == 44 ? 1 : 0, 8));  // bgt/blt +8
+          Append(words, count, XFormLogical(5, 6, 5, 444));  // mr r6,r5
           break;
       }
       StoreGuestRegister(words, count, rd, 6);
