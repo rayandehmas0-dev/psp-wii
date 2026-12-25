@@ -439,6 +439,22 @@ int main() {
 
   TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
   TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
+
+  // Exercise every possible low byte for SEB, including both sign regions.
+  for (uint32_t value = 0; value <= 0xffu; ++value) {
+    const uint32_t expected = uint32_t(int32_t(int8_t(value)));
+    TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, value, expected);
+  }
+  // Halfword sign-extension boundaries cover positive, negative and all-ones.
+  TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00007fffu, 0x00007fffu);
+  TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008000u, 0xffff8000u);
+  TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x0000ffffu, 0xffffffffu);
+  TestOneInstruction(Special3(0, 2, 0, 16, 32), 0, 0, 0x00000080u, 0u);
+
+  // Reserved/malformed SPECIAL3 encodings must remain on the interpreter.
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 3, 16, 32)));
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 15, 32)));
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 16, 33)));
   TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0x00000010u, 0, 27u);              // clz
   TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0u, 0, 32u);                       // clz zero
   TestOneInstruction(R(1, 0, 3, 0, 23), 3, 0xfffffff0u, 0, 28u);              // clo
