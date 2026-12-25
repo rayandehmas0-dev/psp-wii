@@ -22,6 +22,7 @@ rechecks the CoreTiming deadline immediately after a generated block.
 
 Supported operations:
 - `addi`, `addiu`, `slti`, `sltiu`, `andi`, `ori`, `xori`, `lui`
+- `nop` (zero-effect guest instruction; still charged in PC/downcount)
 - `sll`, `srl`, `sra`, `sllv`, `srlv`, `srav`
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`
 - `and`, `or`, `xor`, `nor`
