@@ -25,8 +25,8 @@ struct EmitResult {
 
 static constexpr size_t kMaxBlockInstructions = 32;
 static constexpr size_t kMinJitBlockInstructions = 3;
-// MAX/MIN use an internal conditional branch and need eight PPC words.
-static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 8 + 8;
+// MAX/MIN use a conditional branch; the worst case is seven PPC words.
+static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 7 + 8;
 
 // True only for integer instructions with exact parity against this Wii interpreter.
 bool IsSupportedInstruction(uint32_t guestWord);
