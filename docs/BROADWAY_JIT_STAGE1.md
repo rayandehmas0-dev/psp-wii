@@ -24,6 +24,7 @@ Supported operations:
 - `addi`, `addiu`, `slti`, `sltiu`, `andi`, `ori`, `xori`, `lui`
 - `nop` (zero-effect guest instruction; still charged in PC/downcount)
 - `seb`, `seh`, `clz`, `clo` (Allegrex sign extension and leading-bit counts)
+- `wsbh`, `wsbw` (Allegrex byte-lane shuffles via PowerPC rotate-mask instructions)
 - `sll`, `srl`, `sra`, `sllv`, `srlv`, `srav`
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`
 - `and`, `or`, `xor`, `nor`
