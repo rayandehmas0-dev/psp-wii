@@ -111,6 +111,17 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
     const uint32_t uimm = instruction & 0xffffu;
 
     switch (primary) {
+      case 16: {  // bc, restricted to emitter's internal BO=12 branches.
+        const unsigned bo = (instruction >> 21) & 31;
+        const unsigned bi = (instruction >> 16) & 31;
+        const int32_t displacement = int32_t(int16_t(instruction & 0xfffcu));
+        if (bo != 12 || bi >= 32)
+          return false;
+        const bool condition = ((conditionRegister >> (31 - bi)) & 1u) != 0;
+        if (condition)
+          pc = size_t(int64_t(pc) + displacement / 4 - 1);
+        break;
+      }
       case 14:  // addi
       case 15: {  // addis
         const uint32_t base = ra == 0 ? 0 : host[ra];
@@ -507,6 +518,13 @@ int main() {
   TestOneInstruction(R(1, 2, 3, 0, 35), 3, 2u, 0x80000003u, 0x7fffffffu); // subu
   TestOneInstruction(R(1, 2, 3, 0, 42), 3, 0xfffffffbu, 3u, 1u); // slt
   TestOneInstruction(R(1, 2, 3, 0, 43), 3, 0xfffffffbu, 3u, 0u); // sltu
+
+  TestOneInstruction(R(1, 2, 3, 0, 44), 3, 0x80000000u, 1u, 1u); // max signed negative vs positive
+  TestOneInstruction(R(1, 2, 3, 0, 44), 3, 0x7fffffffu, 0xffffffffu, 0x7fffffffu); // max signed
+  TestOneInstruction(R(1, 2, 3, 0, 44), 3, 0xffffffffu, 0xffffffffu, 0xffffffffu); // max equal
+  TestOneInstruction(R(1, 2, 3, 0, 45), 3, 0x80000000u, 1u, 0x80000000u); // min signed negative vs positive
+  TestOneInstruction(R(1, 2, 3, 0, 45), 3, 0x7fffffffu, 0xffffffffu, 0xffffffffu); // min signed
+  TestOneInstruction(R(1, 2, 3, 0, 45), 3, 0x12345678u, 0x12345678u, 0x12345678u); // min equal
   TestOneInstruction(R(1, 2, 3, 0, 36), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x09a0c0efu); // and
   TestOneInstruction(R(1, 2, 3, 0, 37), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x8ffbfdffu); // or
   TestOneInstruction(R(1, 2, 3, 0, 38), 3, 0x89abcdefu, 0x0ff0f0ffu, 0x865b3d10u); // xor
@@ -519,6 +537,8 @@ int main() {
   assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 24, 32)));  // seh
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 22)));   // clz
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 23)));   // clo
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 44)));   // max
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 45)));   // min
   assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
   puts("PASS: Broadway emitter host tests (expanded ALU, comparisons, timing epilogue, unsupported-op fallback).");
   return 0;
