@@ -2,6 +2,8 @@ name: PPSSPP4Wii Original Wii Build
 
 on:
   push:
+    branches: [main, engineering/wii-backend-audit, engineering/ci-pr-validation]
+  pull_request:
     branches: [main, engineering/wii-backend-audit]
   workflow_dispatch:
 
