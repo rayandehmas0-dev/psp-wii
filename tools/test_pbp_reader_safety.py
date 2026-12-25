@@ -24,6 +24,22 @@ def main() -> int:
         "\t\treturn;\n"
         "\tsize_t bytes = file_->ReadAt(off, expected, (void *)out->data());"
     )
+    constructor_guards = (
+        "const s64 sourceSize = fileLoader->FileSize();",
+        "if (sourceSize < static_cast<s64>(sizeof(header_)))",
+        "u64 previousOffset = sizeof(header_);",
+        "if (offset < previousOffset || offset > fileSize_)",
+    )
+    if not all(marker in source for marker in constructor_guards):
+        raise SystemExit("FAIL: PBP constructor must validate file size and monotonic in-range offsets")
+    print("PASS: PBP constructor rejects truncated files and invalid/decreasing/out-of-range offsets")
+
+    if "if (!file_ || !out)" not in source:
+        raise SystemExit("FAIL: null PBP vector output is not guarded")
+    if "if (!out) {" not in source:
+        raise SystemExit("FAIL: null PBP string output is not guarded")
+    print("PASS: PBP subfile output pointers are checked")
+
     for label, marker in (
         ("vector subfile zero-length guard precedes element access", vector_guard),
         ("string subfile zero-length guard precedes read", string_guard),

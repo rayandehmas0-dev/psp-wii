@@ -1,0 +1,59 @@
+# Broadway JIT — Runtime Stage 2
+
+## Runtime integration
+
+The Wii build installs a bounded JIT runtime and inserts it into the real
+`MIPSInterpret_RunUntil()` loop in `Core/MIPS/MIPSTables.cpp`. Generated
+Broadway code is called with the current `MIPSState *` in EABI register r3.
+
+The runtime executes straight-line blocks of 3–32 instructions; fetches live,
+valid guest words; and uses a fixed 64-slot, 32-byte-aligned executable cache.
+Every cached source word is compared with live guest memory before execution,
+covering self-modifying code and DMA writes even where no explicit invalidation
+callback exists. Code publication synchronizes the data and instruction caches.
+
+Branches, delay slots, memory operations, syscalls, traps, coprocessors, VFPU,
+unsupported opcodes, debug builds and full instruction tracing remain on the
+interpreter path. The block budget respects downcount, CoreTiming deadlines,
+the 4096-instruction stop-poll boundary and stop requests. The interpreter
+rechecks the CoreTiming deadline immediately after a generated block.
+
+## Expanded instruction set
+
+Supported operations:
+- `addi`, `addiu`, `slti`, `sltiu`, `andi`, `ori`, `xori`, `lui`
+- `nop` (zero-effect guest instruction; still charged in PC/downcount)
+- `seb`, `seh`, `clz`, `clo` (Allegrex sign extension and leading-bit counts)
+- `ext`, `ins` (validated SPECIAL3 bitfield extract/insert forms)
+- `wsbh`, `wsbw` (Allegrex byte-lane shuffles via PowerPC rotate-mask instructions)
+- `sll`, `srl`, `sra`, `sllv`, `srlv`, `srav`, `rotr`, `rotrv`
+- `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
+- `and`, `or`, `xor`, `nor`
+
+The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
+dispatching overflow exceptions; the generated instructions match that actual
+interpreter behavior. Host semantic tests cover signed/unsigned comparisons,
+negative values and the Wii interpreter's zero-extended SLTIU immediate semantics, including values around 0x8000 and 0xFFFF.
+
+## Fallback and validation
+
+The original interpreter remains authoritative for every unsupported or short
+fragment. Debug builds and full instruction tracing bypass JIT. The cache picks
+the largest block fitting the active timing budget. Live-word mismatches evict
+old code before recompilation. Compile-time assertions protect the expected
+MIPSState offsets. The generated function uses only volatile GPRs r4-r6 and CR0.
+
+CI's host tests emulate the emitted PowerPC subset and verify guest state
+updates. The Wii cross-build compiles the runtime, cache, cache-sync adapter
+and interpreter dispatch. Passing CI does not prove the generated code has run
+on a physical Wii, guarantee an FPS improvement, or certify every PSP game.
+Physical Wii testing is still needed for executable-memory/cache behavior and
+measured performance.
+
+## Remaining work
+
+This stage accelerates eligible integer-only spans. Loads/stores, branches and
+VFPU instructions remain interpreted. Further CPU gains require verified
+memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
+and performance are separate GE-to-GX tasks; the CPU JIT does not itself
+improve rendering.

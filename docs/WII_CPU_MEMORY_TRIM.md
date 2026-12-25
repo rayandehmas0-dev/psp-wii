@@ -1,0 +1,43 @@
+# Wii runtime CPU and memory trim
+
+## Changes in this branch
+
+- PerfSnapshot sampling now runs only when the performance overlay is enabled.
+  The default profile has the overlay disabled, so the half-second FPS/SPEED/
+  heap sampling work is skipped during normal play.
+- The two-second PerfMemory check remains active. It still records the latest
+  heap snapshot and releases the software vertex cache and idle GX readback
+  scratch if the heap crosses the existing pressure threshold.
+- The performance profile continues to disable logging, the overlay, CPU
+  profiling, and diagnostic trace by default.
+- The Broadway emitter uses a fixed 672-byte stack staging buffer during
+  compilation and performs no heap allocation. The runtime code cache is a
+  fixed 51.2 KiB executable buffer plus bounded metadata; it never grows.
+- JIT cache misses no longer zero-fill the full guest-word/output arrays before
+  writing them: only initialized instruction and emitted-code ranges are read.
+  The emitter's private staging arrays follow the same write-before-read rule.
+
+## Memory intentionally retained
+
+The following are not redundant allocations and must not be removed:
+
+- 32 MiB PSP guest RAM: required for PSP 1K guest address-space semantics.
+- 2 MiB PSP guest VRAM: required for guest graphics memory and GE texture/
+  framebuffer behavior.
+- PSP scratchpad and optional compatibility null page: required by guest
+  address mappings and compatibility flags.
+- The 1 MiB address-translation page table: 1024 host pointers used to avoid
+  repeated memory-map translation; 4 KiB on the 32-bit Wii.
+- GX texture cache and CPU sprite cache: avoid repeated texture conversion or
+  CPU drawing work.
+- The reusable display-source memo and 256 KiB GX FIFO in normal-memory mode:
+  the low-memory profile shrinks these but can increase CPU work and upload
+  stalls. Do not enable low-memory mode without measurements.
+
+## What is not claimed
+
+This trim does not promise a measured frame-rate increase. The skipped
+half-second sampling is bookkeeping overhead, not the main PSP CPU bottleneck.
+The dominant CPU issue remains that the emulator executes guest MIPS code
+through an interpreter. The Broadway code emitter added in Stage 1 is not yet
+connected to runtime dispatch.
