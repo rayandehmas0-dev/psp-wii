@@ -83,6 +83,10 @@ uint32_t ReverseBytes(uint32_t value) {
       ((value & 0xff000000u) >> 24);
 }
 
+uint32_t LowBitMask(unsigned bits) {
+  return bits >= 32 ? 0xffffffffu : ((1u << bits) - 1u);
+}
+
 // Executes the exact PPC subset emitted by PowerPCJitEmitter. This small
 // test interpreter lets host CI verify generated instruction semantics
 // without attempting to execute Broadway machine code on the host CPU.
@@ -508,6 +512,34 @@ int main() {
   TestOneInstruction(Special3(1, 2, 31, 31, 4), 2, 0x00000001u, 0, 0x80000000u); // ins bit 31
   assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 31, 1, 0))); // invalid ext range
   assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 3, 4, 4))); // invalid ins range
+
+  // Differentially exercise every legal EXT position/width and every legal
+  // INS start/end pair using deterministic changing source/destination words.
+  uint32_t bitfieldSeed = 0x91e10da5u;
+  for (unsigned pos = 0; pos < 32; ++pos) {
+    for (unsigned size = 1; size <= 32 - pos; ++size) {
+      bitfieldSeed = bitfieldSeed * 1664525u + 1013904223u;
+      const unsigned sizeField = size - 1;
+      const uint32_t ext = Special3(1, 2, sizeField, pos, 0);
+      const uint32_t mask = LowBitMask(size);
+      const uint32_t expected = (bitfieldSeed >> pos) & mask;
+      TestOneInstruction(ext, 2, bitfieldSeed, 0, expected);
+    }
+  }
+  for (unsigned pos = 0; pos < 32; ++pos) {
+    for (unsigned end = pos; end < 32; ++end) {
+      bitfieldSeed = bitfieldSeed * 1664525u + 1013904223u;
+      const unsigned size = end - pos + 1;
+      const uint32_t source = bitfieldSeed;
+      const uint32_t oldDestination = bitfieldSeed ^ 0xa5a5a5a5u;
+      const uint32_t lowMask = LowBitMask(size);
+      const uint32_t fieldMask = lowMask << pos;
+      const uint32_t expected = (oldDestination & ~fieldMask) |
+          ((source & lowMask) << pos);
+      const uint32_t ins = Special3(1, 2, end, pos, 4);
+      TestOneInstruction(ins, 2, source, oldDestination, expected);
+    }
+  }
 
   // Allegrex WSBH swaps bytes within each 16-bit halfword; WSBW reverses
   // all four bytes. Exercise varied bit patterns through the PPC mask-insert
