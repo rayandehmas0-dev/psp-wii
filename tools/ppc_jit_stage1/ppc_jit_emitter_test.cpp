@@ -115,7 +115,7 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
         const unsigned bo = (instruction >> 21) & 31;
         const unsigned bi = (instruction >> 16) & 31;
         const int32_t displacement = int32_t(int16_t(instruction & 0xfffcu));
-        if (bo != 12 || bi >= 32)
+        if (bo != 12)
           return false;
         const bool condition = ((conditionRegister >> (31 - bi)) & 1u) != 0;
         if (condition)
@@ -340,6 +340,20 @@ int main() {
   assert(result.status == EmitStatus::Ok);
   assert(result.guestInstructions == Wii::Jit::kMaxBlockInstructions);
   assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 6 + 7);
+  assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
+
+  // A full block of the most expensive supported operation must fit the
+  // fixed emitter staging array and the per-slot executable cache.
+  for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
+    maximumBlock[i] = R(1, 2, 3, 0, 44);
+  result = Wii::Jit::EmitStraightLine(
+      maximumBlock, Wii::Jit::kMaxBlockInstructions, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 7 + 7);
+  assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
   // No generated store may modify the architecturally constant MIPS r0.
