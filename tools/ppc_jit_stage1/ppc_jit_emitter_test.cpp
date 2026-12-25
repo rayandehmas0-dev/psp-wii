@@ -499,6 +499,16 @@ int main() {
   TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
   TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
 
+  // EXT extracts and INS inserts MIPS bitfields using PPC rotate masks.
+  TestOneInstruction(Special3(1, 2, 3, 4, 0), 2, 0xdeadbeefu, 0, 0x0000000eu); // ext 4 bits at pos 4
+  TestOneInstruction(Special3(1, 2, 3, 28, 0), 2, 0xdeadbeefu, 0, 0x0000000du); // ext top nibble
+  TestOneInstruction(Special3(1, 2, 31, 0, 0), 2, 0x89abcdefu, 0, 0x89abcdefu); // ext full word
+  TestOneInstruction(Special3(1, 2, 15, 8, 4), 2, 0x0000000du, 0xa5a5a5a5u, 0xa5a50da5u); // ins byte
+  TestOneInstruction(Special3(1, 2, 31, 0, 4), 2, 0x12345678u, 0xdeadbeefu, 0x12345678u); // ins full word
+  TestOneInstruction(Special3(1, 2, 31, 31, 4), 2, 0x00000001u, 0, 0x80000000u); // ins bit 31
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 31, 1, 0))); // invalid ext range
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 3, 4, 4))); // invalid ins range
+
   // Allegrex WSBH swaps bytes within each 16-bit halfword; WSBW reverses
   // all four bytes. Exercise varied bit patterns through the PPC mask-insert
   // sequence, not only a single hand-picked value.
@@ -563,6 +573,8 @@ int main() {
 
   assert(Wii::Jit::IsSupportedInstruction(I(8, 1, 2, 1)));
   assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 16, 32)));  // seb
+  assert(Wii::Jit::IsSupportedInstruction(Special3(1, 2, 3, 4, 0)));   // ext
+  assert(Wii::Jit::IsSupportedInstruction(Special3(1, 2, 15, 8, 4)));  // ins
   assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 24, 32)));  // seh
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 22)));   // clz
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 23)));   // clo
