@@ -123,11 +123,36 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     return true;
   }
 
+  // Allegrex byte/halfword sign extension. These encodings live in the
+  // SPECIAL3 table and have no memory, exception, or control-flow effects.
+  if (primary == 31 && (op & 63u) == 32u) {
+    const unsigned subop = (op >> 6) & 31;
+    if (rs != 0 || (subop != 16 && subop != 24))
+      return false;
+    LoadGuestRegister(words, count, rt, 4);
+    Append(words, count, XFormLogical(4, 6, 0, subop == 16 ? 954 : 922));
+    StoreGuestRegister(words, count, rd, 6);
+    return true;
+  }
+
   if (primary != 0)
     return false;
 
   // Fixed shifts use rt as their source. Variable shifts use rs as the
   // shift-count source and rt as the value source.
+  // CLZ/CLO are Allegrex SPECIAL instructions. CLO is lowered as
+  // complement followed by PowerPC count-leading-zeros.
+  if (fn == 22 || fn == 23) {
+    if (rt != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 4);
+    if (fn == 23)
+      Append(words, count, XFormLogical(4, 4, 4, 124));  // nor r4,r4,r4
+    Append(words, count, XFormLogical(4, 6, 0, 26));  // cntlzw r6,r4
+    StoreGuestRegister(words, count, rd, 6);
+    return true;
+  }
+
   switch (fn) {
     case 0:  // sll
     case 2:  // srl
