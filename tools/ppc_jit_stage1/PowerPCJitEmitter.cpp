@@ -67,6 +67,11 @@ inline void StoreGuestRegister(uint32_t *words, size_t *count,
 }
 
 bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
+  // NOP is a real, common MIPS instruction encoding. It emits no PPC
+  // operation; the block epilogue still advances PC and downcount for it.
+  if (op == 0)
+    return true;
+
   const unsigned primary = op >> 26;
   const unsigned rs = (op >> 21) & 31;
   const unsigned rt = (op >> 16) & 31;
