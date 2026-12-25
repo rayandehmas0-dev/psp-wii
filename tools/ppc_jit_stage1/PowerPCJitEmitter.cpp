@@ -33,6 +33,13 @@ inline uint32_t Rlwinm(unsigned rs, unsigned ra, unsigned sh,
       (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
 }
 
+inline uint32_t Rlwimi(unsigned rs, unsigned ra, unsigned sh,
+                       unsigned mb, unsigned me) {
+  return (20u << 26) | (uint32_t(rs & 31) << 21) |
+      (uint32_t(ra & 31) << 16) | (uint32_t(sh & 31) << 11) |
+      (uint32_t(mb & 31) << 6) | (uint32_t(me & 31) << 1);
+}
+
 inline uint32_t XFormCompare(unsigned ra, unsigned rb, unsigned xo) {
   return (31u << 26) | (uint32_t(ra & 31) << 16) |
       (uint32_t(rb & 31) << 11) | (uint32_t(xo) << 1);
@@ -120,6 +127,28 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       return false;
     Append(words, count, DForm(15, 6, 0, int32_t(uimm)));  // lis
     StoreGuestRegister(words, count, rt, 6);
+    return true;
+  }
+
+  // Allegrex byte shuffles are SPECIAL3/ALLEGREX0 encodings.
+  // Four rotate-and-mask operations build the exact byte permutation.
+  if (primary == 31 && (op & 63u) == 32u &&
+      (shamt == 2 || shamt == 3)) {
+    if (rs != 0)
+      return false;
+    LoadGuestRegister(words, count, rt, 4);
+    if (shamt == 2) {  // wsbh: swap bytes within each halfword.
+      Append(words, count, Rlwinm(4, 6, 16, 0, 7));
+      Append(words, count, Rlwimi(4, 6, 16, 8, 15));
+      Append(words, count, Rlwimi(4, 6, 16, 16, 23));
+      Append(words, count, Rlwimi(4, 6, 16, 24, 31));
+    } else {  // wsbw: reverse all four bytes.
+      Append(words, count, Rlwinm(4, 6, 24, 0, 7));
+      Append(words, count, Rlwimi(4, 6, 8, 8, 15));
+      Append(words, count, Rlwimi(4, 6, 24, 16, 23));
+      Append(words, count, Rlwimi(4, 6, 8, 24, 31));
+    }
+    StoreGuestRegister(words, count, rd, 6);
     return true;
   }
 
