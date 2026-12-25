@@ -72,6 +72,17 @@ uint32_t PPCMask(unsigned begin, unsigned end) {
   return mask;
 }
 
+uint32_t SwapBytesInHalfwords(uint32_t value) {
+  return ((value & 0xff00ff00u) >> 8) | ((value & 0x00ff00ffu) << 8);
+}
+
+uint32_t ReverseBytes(uint32_t value) {
+  return ((value & 0x000000ffu) << 24) |
+      ((value & 0x0000ff00u) << 8) |
+      ((value & 0x00ff0000u) >> 8) |
+      ((value & 0xff000000u) >> 24);
+}
+
 // Executes the exact PPC subset emitted by PowerPCJitEmitter. This small
 // test interpreter lets host CI verify generated instruction semantics
 // without attempting to execute Broadway machine code on the host CPU.
@@ -126,6 +137,14 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
           host[rt] = memory[address / 4];
         else
           memory[address / 4] = host[rt];
+        break;
+      }
+      case 20: {  // rlwimi
+        const unsigned shift = (instruction >> 11) & 31;
+        const unsigned begin = (instruction >> 6) & 31;
+        const unsigned end = (instruction >> 1) & 31;
+        const uint32_t mask = PPCMask(begin, end);
+        host[ra] = (host[ra] & ~mask) | (RotateLeft(host[rt], shift) & mask);
         break;
       }
       case 21: {  // rlwinm
@@ -439,6 +458,25 @@ int main() {
 
   TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
   TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
+
+  // Allegrex WSBH swaps bytes within each 16-bit halfword; WSBW reverses
+  // all four bytes. Exercise varied bit patterns through the PPC mask-insert
+  // sequence, not only a single hand-picked value.
+  const uint32_t wsbh = Special3(0, 2, 3, 2, 32);
+  const uint32_t wsbw = Special3(0, 2, 3, 3, 32);
+  assert(Wii::Jit::IsSupportedInstruction(wsbh));
+  assert(Wii::Jit::IsSupportedInstruction(wsbw));
+  TestOneInstruction(wsbh, 3, 0, 0x12345678u, 0x34127856u);
+  TestOneInstruction(wsbw, 3, 0, 0x12345678u, 0x78563412u);
+  TestOneInstruction(wsbh, 3, 0, 0xdeadbeefu, SwapBytesInHalfwords(0xdeadbeefu));
+  TestOneInstruction(wsbw, 3, 0, 0xdeadbeefu, ReverseBytes(0xdeadbeefu));
+  uint32_t shuffleSeed = 0x6d2b79f5u;
+  for (unsigned i = 0; i < 256; ++i) {
+    shuffleSeed = shuffleSeed * 1664525u + 1013904223u;
+    TestOneInstruction(wsbh, 3, 0, shuffleSeed, SwapBytesInHalfwords(shuffleSeed));
+    TestOneInstruction(wsbw, 3, 0, shuffleSeed, ReverseBytes(shuffleSeed));
+  }
+  assert(!Wii::Jit::IsSupportedInstruction(Special3(1, 2, 3, 2, 32)));
 
   // Exercise every possible low byte for SEB, including both sign regions.
   for (uint32_t value = 0; value <= 0xffu; ++value) {
