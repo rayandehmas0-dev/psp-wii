@@ -233,6 +233,29 @@ int main() {
   assert(code[0] == D(14, 4, 0, 0));                 // zero-valued guest r0
   assert(code[1] == D(14, 6, 4, 5));                 // addi r6,r4,5
 
+  // NOPs must not split otherwise eligible straight-line blocks. They emit
+  // no host instruction, but still count toward guest PC and downcount.
+  {
+    const uint32_t withNops[] = {0u, I(9, 1, 6, 5), 0u};
+    TestMIPSStateLayout nopState = {};
+    nopState.r[1] = 0x1000u;
+    nopState.r[6] = 0xdeadbeefu;
+    nopState.downcount = 9;
+    result = Wii::Jit::EmitStraightLine(
+        withNops, sizeof(withNops) / sizeof(withNops[0]), startPC,
+        int32_t(offsetof(TestMIPSStateLayout, pc)),
+        int32_t(offsetof(TestMIPSStateLayout, downcount)),
+        code, sizeof(code) / sizeof(code[0]));
+    assert(result.status == EmitStatus::Ok);
+    assert(result.guestInstructions == 3);
+    assert(Wii::Jit::IsSupportedInstruction(0u));
+    assert(ExecuteEmittedPPC(code, result.codeWords, &nopState));
+    assert(nopState.r[6] == 0x1005u);
+    assert(nopState.r[0] == 0);
+    assert(nopState.pc == startPC + 12);
+    assert(nopState.downcount == 6);
+  }
+
   // All MIPS variable shifts must mask the count to five bits before
   // using PowerPC's variable-shift instructions.
   const uint32_t variableShifts[] = {
