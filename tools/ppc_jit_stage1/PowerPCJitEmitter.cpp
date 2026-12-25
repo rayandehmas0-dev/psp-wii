@@ -138,10 +138,10 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       return false;
     LoadGuestRegister(words, count, rt, 4);
     if (shamt == 2) {  // wsbh: swap bytes within each halfword.
-      Append(words, count, Rlwinm(4, 6, 16, 0, 7));
-      Append(words, count, Rlwimi(4, 6, 16, 8, 15));
-      Append(words, count, Rlwimi(4, 6, 16, 16, 23));
-      Append(words, count, Rlwimi(4, 6, 16, 24, 31));
+      Append(words, count, Rlwinm(4, 6, 24, 8, 15));
+      Append(words, count, Rlwimi(4, 6, 8, 0, 7));
+      Append(words, count, Rlwimi(4, 6, 24, 24, 31));
+      Append(words, count, Rlwimi(4, 6, 8, 16, 23));
     } else {  // wsbw: reverse all four bytes.
       Append(words, count, Rlwinm(4, 6, 24, 0, 7));
       Append(words, count, Rlwimi(4, 6, 8, 8, 15));
