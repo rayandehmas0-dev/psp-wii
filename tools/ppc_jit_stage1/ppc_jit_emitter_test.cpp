@@ -24,6 +24,12 @@ uint32_t R(unsigned rs, unsigned rt, unsigned rd, unsigned sh, unsigned fn) {
       (uint32_t(rd) << 11) | (uint32_t(sh) << 6) | fn;
 }
 
+uint32_t Special3(unsigned rs, unsigned rt, unsigned rd,
+                  unsigned sh, unsigned fn) {
+  return (31u << 26) | (uint32_t(rs) << 21) | (uint32_t(rt) << 16) |
+      (uint32_t(rd) << 11) | (uint32_t(sh) << 6) | fn;
+}
+
 uint32_t D(unsigned op, unsigned rt, unsigned ra, int32_t imm) {
   return (uint32_t(op) << 26) | (uint32_t(rt) << 21) |
       (uint32_t(ra) << 16) | (uint32_t(imm) & 0xffffu);
@@ -431,8 +437,8 @@ int main() {
   TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl
   TestOneInstruction(R(0, 2, 3, 4, 3), 3, 0, 0x81234567u, 0xf8123456u);     // sra
 
-  TestOneInstruction(R(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
-  TestOneInstruction(R(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
+  TestOneInstruction(Special3(0, 2, 3, 16, 32), 3, 0, 0x00000080u, 0xffffff80u);     // seb
+  TestOneInstruction(Special3(0, 2, 3, 24, 32), 3, 0, 0x00008001u, 0xffff8001u);     // seh
   TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0x00000010u, 0, 27u);              // clz
   TestOneInstruction(R(1, 0, 3, 0, 22), 3, 0u, 0, 32u);                       // clz zero
   TestOneInstruction(R(1, 0, 3, 0, 23), 3, 0xfffffff0u, 0, 28u);              // clo
@@ -455,8 +461,8 @@ int main() {
   TestOneInstruction(R(1, 2, 0, 0, 33), 0, 0x7fffffffu, 0x80000002u, 0u); // writes to r0 are discarded
 
   assert(Wii::Jit::IsSupportedInstruction(I(8, 1, 2, 1)));
-  assert(Wii::Jit::IsSupportedInstruction(R(0, 2, 3, 16, 32)));  // seb
-  assert(Wii::Jit::IsSupportedInstruction(R(0, 2, 3, 24, 32)));  // seh
+  assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 16, 32)));  // seb
+  assert(Wii::Jit::IsSupportedInstruction(Special3(0, 2, 3, 24, 32)));  // seh
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 22)));   // clz
   assert(Wii::Jit::IsSupportedInstruction(R(1, 0, 3, 0, 23)));   // clo
   assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
