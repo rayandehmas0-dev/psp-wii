@@ -12,7 +12,7 @@ def main() -> int:
     path = source / "Wii/MemoryInterpreter.h"
     text = path.read_text(encoding="utf-8")
 
-    helper = "inline __attribute__((always_inline)) uint8_t *InterpreterMemoryPointer("
+    helper = "__attribute__((always_inline)) inline uint8_t *InterpreterMemoryPointer("
     if helper not in text:
         raise SystemExit("InterpreterMemoryPointer helper is missing; refusing to patch")
 
