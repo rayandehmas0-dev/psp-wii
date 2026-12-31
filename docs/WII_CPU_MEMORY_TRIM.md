@@ -2,7 +2,9 @@
 
 ## Changes in this branch
 
-- PerfSnapshot sampling now runs only when the performance overlay is enabled.
+- PerfSnapshot sampling now runs only when the performance overlay is enabled. CPU,
+  GE-submission, and presentation timer reads are skipped when both the overlay
+  and file logging are disabled, including the per-primitive SoftGPU call site.
   The default profile has the overlay disabled, so the half-second FPS/SPEED/
   heap sampling work is skipped during normal play.
 - The two-second PerfMemory check remains active. It still records the latest
@@ -10,9 +12,9 @@
   scratch if the heap crosses the existing pressure threshold.
 - The performance profile continues to disable logging, the overlay, CPU
   profiling, and diagnostic trace by default.
-- The Broadway emitter uses a fixed 672-byte stack staging buffer during
+- The Broadway emitter uses a fixed 928-byte stack staging buffer during
   compilation and performs no heap allocation. The runtime code cache is a
-  fixed 51.2 KiB executable buffer plus bounded metadata; it never grows.
+  fixed 59,392-byte (58 KiB) executable buffer plus bounded metadata; it never grows.
 - Ordinary aligned PSP byte/halfword/word loads and stores now consult the
   existing 1 MiB Wii page table directly, avoiding a duplicate span check on
   every mapped access. Unaligned merges use an aligned base; partial pages,
