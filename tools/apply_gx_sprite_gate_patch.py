@@ -63,6 +63,20 @@ def main() -> int:
     else:
         print("GX sprite admission gate is already updated")
 
+    # GXSprite itself rejects clipped destinations below 32K pixels. Reject
+    # those quads here before constructing the reader/context or attempting GX.
+    text = rasterizer.read_text(encoding="utf-8")
+    old_condition = "if(textured&&gxState&&gstate.FrameBufFormat()<=GE_FORMAT_8888) {"
+    new_condition = "if(textured&&gxState&&uint64_t(x1-x0)*(y1-y0)>=32768&&gstate.FrameBufFormat()<=GE_FORMAT_8888) {"
+    if old_condition in text:
+        if text.count(old_condition) != 1:
+            raise SystemExit("Expected exactly one GX minimum-area admission condition")
+        text = text.replace(old_condition, new_condition, 1)
+        rasterizer.write_text(text, encoding="utf-8")
+        print("Rejecting sub-32K-pixel sprites before GX submission")
+    elif new_condition not in text:
+        raise SystemExit("GX minimum-area admission condition is unexpected")
+
     # TryDrawSprite supports only mip level zero, so eight-entry arrays
     # waste stack space and zero-fill work. Keep the one live texture value
     # in scalars; all other texture formats/states still use the reference path.

@@ -25,6 +25,8 @@ def main() -> int:
         raise SystemExit("TryDrawSprite still allocates unused mip-level scratch arrays")
     if "texbufw[" in sprite or "texptr[" in sprite:
         raise SystemExit("TryDrawSprite still indexes the removed scratch arrays")
+    if "uint64_t(x1-x0)*(y1-y0)>=32768" not in sprite:
+        raise SystemExit("TryDrawSprite does not reject sub-threshold GX sprites before submission")
     memo_test = (source / "Wii/tests/TestSpriteMemo.py").read_text(encoding="utf-8")
     if "int textureBufferWidth=16;" not in memo_test or "uint8_t *texturePointer=" not in memo_test:
         raise SystemExit("Sprite-memo regression fixture is not aligned with scalar scratch state")

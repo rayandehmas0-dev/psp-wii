@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <cstdint>
+#include <cstring>
+
+namespace Wii {
+#if defined(WII_PAIRED_SINGLE) && defined(__powerpc__) && !defined(PPSSPP_WII_PORTABLE_TEST)
+inline uint32_t VectorFloatBits(const float *value) {
+  uint32_t bits;
+  std::memcpy(&bits, value, sizeof(bits));
+  return bits;
+}
+
+inline bool IsNormalFiniteVectorFloat(const float *value) {
+  const uint32_t exponent = VectorFloatBits(value) & 0x7f800000u;
+  // Zero, subnormal, infinity, and NaN use the scalar reference path.
+  return exponent != 0 && exponent != 0x7f800000u;
+}
+
+inline void ExecutePairedSingle(unsigned operation, float *destination,
+                                const float *source, const float *other) {
+#define WII_PS_BINARY(instruction) \
+  __asm__ volatile( \
+      "psq_l 0,0(%1),0,0\n\t" \
+      "psq_l 1,0(%2),0,0\n\t" \
+      instruction " 0,0,1\n\t" \
+      "psq_st 0,0(%0),0,0" \
+      : : "b"(destination), "b"(source), "b"(other) \
+      : "fr0", "fr1", "memory")
+  switch (operation) {
+    case 0: WII_PS_BINARY("ps_add"); break;
+    case 1: WII_PS_BINARY("ps_sub"); break;
+    case 2: WII_PS_BINARY("ps_mul"); break;
+    default: break;
+  }
+#undef WII_PS_BINARY
+}
+
+// Validate Broadway paired-single arithmetic against scalar IEEE operations
+// once per process. Keep the path disabled after any mismatch; GQR0 is checked
+// on every call because it is shared console state.
+inline bool PairedSingleArithmeticEnabled() {
+  unsigned gqr0;
+  __asm__ volatile("mfspr %0,912" : "=r"(gqr0));
+  if (gqr0 != 0)
+    return false;
+  static int validation = 0;
+  if (validation == 0) {
+    bool passed = true;
+    uint32_t seed = 0x51f15e5du;
+    for (unsigned trial = 0; trial < 128 && passed; ++trial) {
+      alignas(8) float a[2], b[2], actual[2];
+      for (unsigned lane = 0; lane < 2; ++lane) {
+        seed = seed * 1664525u + 1013904223u;
+        const uint32_t mantissaA = seed & 0x007fffffu;
+        seed = seed * 1664525u + 1013904223u;
+        const uint32_t mantissaB = seed & 0x007fffffu;
+        const uint32_t signA = seed & 0x80000000u;
+        const uint32_t signB = (seed << 7) & 0x80000000u;
+        const uint32_t bitsA = 0x3f800000u | mantissaA | signA;
+        const uint32_t bitsB = 0x3f800000u | mantissaB | signB;
+        std::memcpy(&a[lane], &bitsA, sizeof(bitsA));
+        std::memcpy(&b[lane], &bitsB, sizeof(bitsB));
+      }
+      for (unsigned operation = 0; operation < 3 && passed; ++operation) {
+        ExecutePairedSingle(operation, actual, a, b);
+        for (unsigned lane = 0; lane < 2; ++lane) {
+          const float expected = operation == 0 ? a[lane] + b[lane] :
+              operation == 1 ? a[lane] - b[lane] : a[lane] * b[lane];
+          uint32_t expectedBits;
+          std::memcpy(&expectedBits, &expected, sizeof(expectedBits));
+          if (VectorFloatBits(&actual[lane]) != expectedBits) {
+            passed = false;
+            break;
+          }
+        }
+      }
+    }
+    validation = passed ? 1 : -1;
+  }
+  return validation > 0;
+}
+#endif
+
+// Inputs have already been gathered and prefixed by the VFPU handler. Output
+// masks and saturation remain in the handler. Preserve scalar rounding and
+// never fuse/reassociate operations.
+template<unsigned Operation>
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline,optimize("Os")))
+#endif
+void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
+  unsigned i=0;
+#if defined(WII_PAIRED_SINGLE) && defined(__powerpc__) && !defined(PPSSPP_WII_PORTABLE_TEST)
+  const std::uintptr_t db=reinterpret_cast<std::uintptr_t>(d);
+  const std::uintptr_t sb=reinterpret_cast<std::uintptr_t>(s);
+  const std::uintptr_t tb=reinterpret_cast<std::uintptr_t>(t);
+  const std::uintptr_t bytes=std::uintptr_t(n)*sizeof(float);
+  const bool aliases=(db<sb+bytes&&sb<db+bytes) ||
+      (db<tb+bytes&&tb<db+bytes);
+  if(Operation<3 && n>=2 && !aliases && PairedSingleArithmeticEnabled()) {
+    for(;i+1<n;i+=2) {
+      const bool safeInputs =
+          IsNormalFiniteVectorFloat(s+i) && IsNormalFiniteVectorFloat(s+i+1) &&
+          IsNormalFiniteVectorFloat(t+i) && IsNormalFiniteVectorFloat(t+i+1);
+      if (safeInputs) {
+        // Load both operands before writing. Aliased source/destination
+        // ranges bypass this path entirely and retain scalar semantics.
+        ExecutePairedSingle(Operation,d+i,s+i,t+i);
+        // Exceptional results can flush subnormals or differ at underflow;
+        // recompute those lanes with the scalar reference operation.
+        for (unsigned lane=0;lane<2;++lane) {
+          if (!IsNormalFiniteVectorFloat(d+i+lane)) {
+            if(Operation==0)d[i+lane]=s[i+lane]+t[i+lane];
+            if(Operation==1)d[i+lane]=s[i+lane]-t[i+lane];
+            if(Operation==2)d[i+lane]=s[i+lane]*t[i+lane];
+          }
+        }
+      } else {
+        for (unsigned lane=0;lane<2;++lane) {
+          if(Operation==0)d[i+lane]=s[i+lane]+t[i+lane];
+          if(Operation==1)d[i+lane]=s[i+lane]-t[i+lane];
+          if(Operation==2)d[i+lane]=s[i+lane]*t[i+lane];
+        }
+      }
+    }
+  }
+#endif
+  for(;i<n;++i) {
+    if(Operation==0)d[i]=s[i]+t[i];
+    if(Operation==1)d[i]=s[i]-t[i];
+    if(Operation==2)d[i]=s[i]*t[i];
+    if(Operation==3)d[i]=s[i]/t[i];
+  }
+}
+}

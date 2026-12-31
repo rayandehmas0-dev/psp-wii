@@ -75,6 +75,7 @@ jobs:
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/apply_vfpu_paired_single.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_memory_fastpath_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/test_memory_fastpath_integration.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
@@ -144,7 +145,7 @@ jobs:
           cmake -S source -B build-wii -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/source/cmake/Toolchains/wii.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DWII_PAIRED_SINGLE=OFF \
+            -DWII_PAIRED_SINGLE=ON \
             -DWII_FAST_MMU=ON \
             -DWII_GX_DIRTY_UPLOAD=ON \
             -DWII_CPU_PROFILING=OFF
