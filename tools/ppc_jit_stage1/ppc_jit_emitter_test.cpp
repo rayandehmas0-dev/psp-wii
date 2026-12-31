@@ -146,10 +146,10 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
         const unsigned bo = (instruction >> 21) & 31;
         const unsigned bi = (instruction >> 16) & 31;
         const int32_t displacement = int32_t(int16_t(instruction & 0xfffcu));
-        if (bo != 12 && bo != 4)
+        if (bo != 12 && bo != 4 && bo != 20)
           return false;
         const bool condition = ((conditionRegister >> (31 - bi)) & 1u) != 0;
-        if ((bo == 12 && condition) || (bo == 4 && !condition))
+        if (bo == 20 || (bo == 12 && condition) || (bo == 4 && !condition))
           pc = size_t(int64_t(pc) + displacement / 4 - 1);
         break;
       }
@@ -302,6 +302,20 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
             host[rt] = uint32_t(product);
             break;
           }
+          case 491: {  // divw
+            const int32_t dividend = int32_t(host[ra]);
+            const int32_t divisor = int32_t(host[rb]);
+            if (divisor == 0 ||
+                (host[ra] == 0x80000000u && host[rb] == 0xffffffffu))
+              return false;
+            host[rt] = uint32_t(dividend / divisor);
+            break;
+          }
+          case 459:  // divwu
+            if (host[rb] == 0)
+              return false;
+            host[rt] = host[ra] / host[rb];
+            break;
           default:
             return false;
         }
@@ -503,6 +517,20 @@ int main() {
   assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
+  // A full block of the 25-word signed DIV path remains inside the
+  // enlarged but bounded executable cache slot.
+  for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
+    maximumBlock[i] = R(1, 2, 0, 0, 26);
+  result = Wii::Jit::EmitStraightLine(
+      maximumBlock, Wii::Jit::kMaxBlockInstructions, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 25 + 7);
+  assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
+
   // No generated store may modify the architecturally constant MIPS r0.
   // Inspect the maximum-block output, not the earlier small output buffer.
   for (size_t i = 0; i < result.codeWords; ++i) {
@@ -684,6 +712,27 @@ int main() {
   assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 1, 0, 28)));
   assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 1, 24)));
   assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 25)));
+
+  // Native DIV/DIVU use guarded edge paths matching the Wii interpreter.
+  TestHiLoInstruction(R(1, 2, 0, 0, 26), 10u, 3u, 0, 0,
+                      3u, 1u, 0x13579bdfu); // 10 / 3
+  TestHiLoInstruction(R(1, 2, 0, 0, 26), 0xfffffff9u, 3u, 0, 0,
+                      0xfffffffdu, 0xffffffffu, 0x13579bdfu); // -7 / 3
+  TestHiLoInstruction(R(1, 2, 0, 0, 26), 0x80000000u, 0xffffffffu, 0, 0,
+                      0x80000000u, 0xffffffffu, 0x13579bdfu); // INT_MIN / -1
+  TestHiLoInstruction(R(1, 2, 0, 0, 26), 7u, 0u, 0, 0,
+                      0xffffffffu, 7u, 0x13579bdfu); // positive / zero
+  TestHiLoInstruction(R(1, 2, 0, 0, 26), 0xfffffff9u, 0u, 0, 0,
+                      1u, 0xfffffff9u, 0x13579bdfu); // negative / zero
+  TestHiLoInstruction(R(1, 2, 0, 0, 27), 0xffffffffu, 3u, 0, 0,
+                      0x55555555u, 0u, 0x13579bdfu); // UINT_MAX / 3
+  TestHiLoInstruction(R(1, 2, 0, 0, 27), 0xffffu, 0u, 0, 0,
+                      0xffffu, 0xffffu, 0x13579bdfu); // small / zero
+  TestHiLoInstruction(R(1, 2, 0, 0, 27), 0x10000u, 0u, 0, 0,
+                      0xffffffffu, 0x10000u, 0x13579bdfu); // large / zero
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 26)));
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 27)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 1, 0, 26)));
 
   TestOneInstruction(R(0, 2, 3, 7, 0), 3, 0, 0x01234567u, 0x91a2b380u);     // sll
   TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl

@@ -8,13 +8,13 @@ Broadway code is called with the current `MIPSState *` in EABI register r3.
 
 The runtime executes straight-line blocks of 3–64 instructions; fetches live,
 valid guest words; and uses a fixed 64-slot, 32-byte-aligned executable cache.
-The 64 fixed code slots now reserve 2,592 bytes each (about 162 KiB total), trading a small bounded cache increase for fewer interpreter/JIT dispatches on longer eligible spans. Every cached source word is compared with live guest memory before execution,
+The 64 fixed code slots now reserve 6,688 bytes each (about 418 KiB total), trading a small bounded cache increase for fewer interpreter/JIT dispatches on longer eligible spans. Every cached source word is compared with live guest memory before execution,
 covering self-modifying code and DMA writes even where no explicit invalidation
 callback exists. Code publication synchronizes the data and instruction caches.
 
 Branches, delay slots, guest-memory operations, syscalls, traps, coprocessors, VFPU,
 unsupported opcodes, debug builds and full instruction tracing remain on the
-interpreter path. Signed and unsigned DIV deliberately retain interpreter fallback. The block budget respects downcount, CoreTiming deadlines,
+interpreter path. Signed and unsigned DIV/DIVU are now translated with explicit zero-divisor and signed-overflow branches that match the Wii interpreter's HI/LO results. The block budget respects downcount, CoreTiming deadlines,
 the 4096-instruction stop-poll boundary and stop requests. The interpreter
 rechecks the CoreTiming deadline immediately after a generated block.
 
@@ -31,6 +31,7 @@ Supported operations:
 - `and`, `or`, `xor`, `nor`
 - `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
 - `madd`, `maddu`, `msub`, `msubu` (native PPC 64-bit HI/LO accumulation using multiply-high/low and XER carry/borrow chains)
+- `div`, `divu` (native PPC divide and remainder reconstruction, with guarded interpreter-compatible divide-by-zero/overflow outcomes)
 - `movz`, `movn` (conditional move using CR0 and a local PPC branch)
 
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
@@ -44,7 +45,7 @@ The original interpreter remains authoritative for every unsupported or short
 fragment. Debug builds and full instruction tracing bypass JIT. The cache picks
 the largest block fitting the active timing budget. Live-word mismatches evict
 old code before recompilation. Compile-time assertions protect the expected
-MIPSState offsets. The generated function uses only EABI-volatile GPRs r4-r9, CR0 and XER.
+MIPSState offsets. The generated function uses only EABI-volatile GPRs r4-r9, CR0 and XER; its translation scratch is a single-threaded static buffer to keep stack use bounded.
 
 CI's host tests emulate the emitted PowerPC subset and verify guest state
 updates. The Wii cross-build compiles the runtime, cache, cache-sync adapter

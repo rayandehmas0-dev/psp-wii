@@ -57,6 +57,20 @@ inline uint32_t BForm(unsigned bo, unsigned bi, int32_t displacement) {
       (uint32_t(bi & 31) << 16) | (uint32_t(displacement) & 0xfffcu);
 }
 
+inline size_t EmitBranch(uint32_t *words, size_t *count,
+                         unsigned bo, unsigned bi) {
+  const size_t position = *count;
+  Append(words, count, BForm(bo, bi, 0));
+  return position;
+}
+
+inline void PatchBranch(uint32_t *words, size_t branchPosition,
+                        size_t targetPosition, unsigned bo, unsigned bi) {
+  const int64_t displacement =
+      (int64_t(targetPosition) - int64_t(branchPosition)) * 4;
+  words[branchPosition] = BForm(bo, bi, int32_t(displacement));
+}
+
 inline uint32_t XFormMFCR(unsigned destination) {
   return (31u << 26) | (uint32_t(destination & 31) << 21) | (19u << 1);
 }
@@ -264,6 +278,92 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     return true;
   }
 
+  if (fn == 26) {  // div
+    if (rd != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 4);  // dividend
+    LoadGuestRegister(words, count, rt, 5);  // divisor
+    // A zero divisor follows the Wii interpreter's Allegrex-specific HI/LO
+    // result rather than executing an undefined host divide instruction.
+    const size_t nonZeroBranch = EmitBranch(words, count, 4, 2);  // bne -> nonzero
+    Append(words, count, XFormCompare(4, 0, 0));  // cmpw dividend,0
+    const size_t negativeBranch = EmitBranch(words, count, 12, 0);  // blt
+    Append(words, count, DForm(14, 6, 0, -1));  // LO=-1 when dividend >= 0
+    const size_t zeroStoreBranch = EmitBranch(words, count, 20, 0);
+    const size_t negativeLabel = *count;
+    Append(words, count, DForm(14, 6, 0, 1));  // LO=1 when dividend < 0
+    const size_t zeroStoreLabel = *count;
+    StoreMIPSStateWord(words, count, 6, kMIPSStateLoOffset);
+    StoreMIPSStateWord(words, count, 4, kMIPSStateHiOffset);
+    const size_t zeroDoneBranch = EmitBranch(words, count, 20, 0);
+
+    const size_t nonZeroLabel = *count;
+    PatchBranch(words, nonZeroBranch, nonZeroLabel, 4, 2);
+
+    // divw's INT_MIN/-1 result is architecturally undefined. Match the
+    // interpreter's explicit overflow result before entering the normal path.
+    Append(words, count, DForm(15, 8, 0, 0x8000));  // r8=INT_MIN
+    Append(words, count, XFormCompare(4, 8, 0));    // cmpw dividend,INT_MIN
+    const size_t notOverflowA = EmitBranch(words, count, 4, 2);
+    Append(words, count, DForm(14, 9, 0, -1));      // r9=-1
+    Append(words, count, XFormCompare(5, 9, 0));    // cmpw divisor,-1
+    const size_t notOverflowB = EmitBranch(words, count, 4, 2);
+    StoreMIPSStateWord(words, count, 4, kMIPSStateLoOffset);
+    StoreMIPSStateWord(words, count, 9, kMIPSStateHiOffset);
+    const size_t overflowDoneBranch = EmitBranch(words, count, 20, 0);
+
+    const size_t normalLabel = *count;
+    PatchBranch(words, notOverflowA, normalLabel, 4, 2);
+    PatchBranch(words, notOverflowB, normalLabel, 4, 2);
+    Append(words, count, XFormArithmetic(6, 4, 5, 491));  // divw quotient
+    Append(words, count, XFormArithmetic(7, 6, 5, 235));  // mullw quotient*divisor
+    Append(words, count, XFormArithmetic(7, 7, 4, 40));   // subf remainder=dividend-product
+    StoreMIPSStateWord(words, count, 6, kMIPSStateLoOffset);
+    StoreMIPSStateWord(words, count, 7, kMIPSStateHiOffset);
+
+    const size_t doneLabel = *count;
+    PatchBranch(words, negativeBranch, negativeLabel, 12, 0);
+    PatchBranch(words, zeroStoreBranch, zeroStoreLabel, 20, 0);
+    PatchBranch(words, zeroDoneBranch, doneLabel, 20, 0);
+    PatchBranch(words, overflowDoneBranch, doneLabel, 20, 0);
+    return true;
+  }
+
+  if (fn == 27) {  // divu
+    if (rd != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 4);  // dividend
+    LoadGuestRegister(words, count, rt, 5);  // divisor
+    const size_t nonZeroBranch = EmitBranch(words, count, 4, 2);  // bne -> nonzero
+
+    // The interpreter returns LO=0xFFFF for dividends <= 0xFFFF, and -1
+    // for larger dividends, when DIVU is asked to divide by zero.
+    Append(words, count, DForm(10, 0, 4, 0xffff));  // cmplwi dividend,0xffff
+    const size_t largeDividendBranch = EmitBranch(words, count, 12, 1);  // bgt
+    Append(words, count, DForm(24, 6, 0, 0xffff));  // LO=0xffff
+    const size_t zeroStoreBranch = EmitBranch(words, count, 20, 0);
+    const size_t largeDividendLabel = *count;
+    Append(words, count, DForm(14, 6, 0, -1));  // LO=0xffffffff
+    const size_t zeroStoreLabel = *count;
+    StoreMIPSStateWord(words, count, 6, kMIPSStateLoOffset);
+    StoreMIPSStateWord(words, count, 4, kMIPSStateHiOffset);
+    const size_t zeroDoneBranch = EmitBranch(words, count, 20, 0);
+
+    const size_t nonZeroLabel = *count;
+    PatchBranch(words, nonZeroBranch, nonZeroLabel, 4, 2);
+    Append(words, count, XFormArithmetic(6, 4, 5, 459));  // divwu quotient
+    Append(words, count, XFormArithmetic(7, 6, 5, 235));  // mullw quotient*divisor
+    Append(words, count, XFormArithmetic(7, 7, 4, 40));   // subf remainder
+    StoreMIPSStateWord(words, count, 6, kMIPSStateLoOffset);
+    StoreMIPSStateWord(words, count, 7, kMIPSStateHiOffset);
+
+    const size_t doneLabel = *count;
+    PatchBranch(words, largeDividendBranch, largeDividendLabel, 12, 1);
+    PatchBranch(words, zeroStoreBranch, zeroStoreLabel, 20, 0);
+    PatchBranch(words, zeroDoneBranch, doneLabel, 20, 0);
+    return true;
+  }
+
   if (fn == 24 || fn == 25) {  // mult / multu
     if (rd != 0 || shamt != 0)
       return false;
@@ -401,7 +501,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 }  // namespace
 
 bool IsSupportedInstruction(uint32_t guestWord) {
-  uint32_t staged[10];
+  uint32_t staged[kMaxWordsPerInstruction];
   size_t count = 0;
   return EmitOne(guestWord, staged, &count);
 }
@@ -422,36 +522,51 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
       statePCOffset == stateDowncountOffset || (guestPC & 3u) != 0)
     return result;
 
-  // Fixed-size stack staging is bounded at 2592 bytes and avoids heap activity
-  // during block compilation. No output is published until all checks pass.
-  uint32_t staged[kMaxEmittedWords];
+  // First pass validates every instruction using only a 26-word local
+  // probe. Check the complete output size before touching the caller's buffer.
+  uint32_t probe[kMaxWordsPerInstruction];
   size_t words = 0;
   for (size_t i = 0; i < guestWordCount; ++i) {
-    if (!EmitOne(guestWords[i], staged, &words)) {
+    size_t instructionWords = 0;
+    if (!EmitOne(guestWords[i], probe, &instructionWords)) {
       result.status = EmitStatus::UnsupportedInstruction;
       result.failedInstruction = i;
       return result;
     }
+    if (instructionWords > kMaxEmittedWords - words) {
+      result.status = EmitStatus::OutputTooSmall;
+      return result;
+    }
+    words += instructionWords;
   }
 
   const uint32_t nextPC = guestPC + uint32_t(guestWordCount * 4);
-
-  // Commit architectural PC and the one-cycle-per-instruction downcount.
-  Append(staged, &words, DForm(15, 6, 0, int32_t(nextPC >> 16)));
-  Append(staged, &words, DForm(24, 6, 6, int32_t(nextPC & 0xffffu)));
-  Append(staged, &words, DForm(36, 6, 3, statePCOffset));
-  Append(staged, &words, DForm(32, 4, 3, stateDowncountOffset));
-  Append(staged, &words, DForm(14, 4, 4, -int32_t(guestWordCount)));
-  Append(staged, &words, DForm(36, 4, 3, stateDowncountOffset));
-  Append(staged, &words, kPPCBlr);
-
-  if (words > outputCapacityWords) {
+  const size_t finalWords = words + 7;  // fixed PC/downcount epilogue
+  if (finalWords > outputCapacityWords || finalWords > kMaxEmittedWords) {
     result.status = EmitStatus::OutputTooSmall;
     return result;
   }
 
-  for (size_t i = 0; i < words; ++i)
-    output[i] = staged[i];
+  // Second pass cannot fail: every guest word was just validated and there
+  // is enough capacity. Emitting directly avoids a large nested stack buffer.
+  words = 0;
+  for (size_t i = 0; i < guestWordCount; ++i) {
+    if (!EmitOne(guestWords[i], output, &words)) {
+      result.status = EmitStatus::UnsupportedInstruction;
+      result.failedInstruction = i;
+      result.codeWords = 0;
+      return result;
+    }
+  }
+
+  // Commit architectural PC and the one-cycle-per-instruction downcount.
+  Append(output, &words, DForm(15, 6, 0, int32_t(nextPC >> 16)));
+  Append(output, &words, DForm(24, 6, 6, int32_t(nextPC & 0xffffu)));
+  Append(output, &words, DForm(36, 6, 3, statePCOffset));
+  Append(output, &words, DForm(32, 4, 3, stateDowncountOffset));
+  Append(output, &words, DForm(14, 4, 4, -int32_t(guestWordCount)));
+  Append(output, &words, DForm(36, 4, 3, stateDowncountOffset));
+  Append(output, &words, kPPCBlr);
 
   result.status = EmitStatus::Ok;
   result.guestInstructions = guestWordCount;

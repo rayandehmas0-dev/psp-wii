@@ -18,6 +18,9 @@ using JitEntryPoint = void (*)(MIPSState *);
 alignas(32) uint8_t codeStorage[kCodeSlotBytes * kMaxCodeCacheSlots];
 PowerPCJitCache codeCache;
 int cacheInitState = 0;
+// Scratch is shared by the single Wii interpreter thread; generated code is
+// copied into the cache before execution, avoiding a second large stack frame.
+alignas(32) uint32_t translationScratch[kMaxEmittedWords];
 
 static_assert(offsetof(MIPSState, r) == 0, "JIT expects MIPSState::r at offset zero");
 static_assert(offsetof(MIPSState, pc) == 964, "MIPSState::pc offset changed");
@@ -96,17 +99,16 @@ bool TryRunBlock(MIPSState *state, InstructionFetch &fetch,
   if (guestCount < kMinJitBlockInstructions)
     return false;
 
-  uint32_t generated[kMaxEmittedWords];
   const EmitResult emitted = EmitStraightLine(
       guestWords, guestCount, guestPC,
       int32_t(offsetof(MIPSState, pc)),
       int32_t(offsetof(MIPSState, downcount)),
-      generated, kMaxEmittedWords);
+      translationScratch, kMaxEmittedWords);
   if (emitted.status != EmitStatus::Ok || emitted.guestInstructions != guestCount)
     return false;
 
   const uint32_t *published = codeCache.Store(
-      guestPC, guestWords, guestCount, generated, emitted.codeWords);
+      guestPC, guestWords, guestCount, translationScratch, emitted.codeWords);
   if (!published)
     return false;
 
