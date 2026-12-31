@@ -331,7 +331,7 @@ def main() -> int:
         "\n\tvoid Int_Vfad", vdet_replacement, "Wii::VectorDeterminant(s, t)")
     # VTFM2/3/4 batches independent row products while preserving the
     # upstream ordinary/homogeneous accumulation rules and matrix stride.
-    text = vfpu.read_text(encoding="utf-8")
+    # Continue with the same in-memory text to preserve the VCRS/VDET edits.
     vtfm_replacement = """void Int_Vtfm(MIPSOpcode op) {
         int vd = _VD;
         int vs = _VS;
