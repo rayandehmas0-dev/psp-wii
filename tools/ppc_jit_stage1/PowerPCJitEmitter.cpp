@@ -117,11 +117,6 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   if (op == 0)
     return true;
 
-  // The pinned Wii interpreter's SYNC handler only advances the guest PC.
-  // The block epilogue performs that update and charges its guest cycle.
-  if (primary == 0 && fn == 15 && rs == 0 && rt == 0 && rd == 0)
-    return true;
-
   const unsigned primary = op >> 26;
   const unsigned rs = (op >> 21) & 31;
   const unsigned rt = (op >> 16) & 31;
@@ -130,6 +125,11 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   const unsigned fn = op & 63;
   const int32_t simm = int32_t(int16_t(op & 0xffffu));
   const uint32_t uimm = op & 0xffffu;
+
+  // The pinned Wii interpreter's SYNC handler only advances the guest PC.
+  // The block epilogue performs that update and charges its guest cycle.
+  if (primary == 0 && fn == 15 && rs == 0 && rt == 0 && rd == 0)
+    return true;
 
   // The Wii interpreter's ADDI handler wraps just like ADDIU; it does not
   // dispatch an overflow exception, so these encodings share PPC ADDI.
