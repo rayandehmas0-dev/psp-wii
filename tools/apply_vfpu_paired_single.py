@@ -40,10 +40,10 @@ def main() -> int:
     # preserving the upstream bit ordering for NaN/Infinity and signed zero.
     vfpu = source / "Core/MIPS/MIPSIntVFPU.cpp"
     text = vfpu.read_text(encoding="utf-8")
-    minmax_start = text.find("\\tvoid Int_Vminmax(MIPSOpcode op) {")
+    minmax_start = text.find("\tvoid Int_Vminmax(MIPSOpcode op) {")
     if minmax_start < 0:
         minmax_start = text.find("void Int_Vminmax(MIPSOpcode op) {")
-    minmax_end = text.find("\\n\\t// This doesn't quite pass all the tests", minmax_start)
+    minmax_end = text.find("\n\t// This doesn't quite pass all the tests", minmax_start)
     minmax_replacement = """void Int_Vminmax(MIPSOpcode op) {
         int vt = _VT;
         int vs = _VS;
@@ -84,10 +84,10 @@ def main() -> int:
     # Route VSCL through the same validated paired-single multiply helper.
     # Keep the upstream T-prefix rule before broadcasting the scalar.
     text = vfpu.read_text(encoding="utf-8")
-    vscl_start = text.find("\\tvoid Int_VScl(MIPSOpcode op)")
+    vscl_start = text.find("\tvoid Int_VScl(MIPSOpcode op)")
     if vscl_start < 0:
         vscl_start = text.find("void Int_VScl(MIPSOpcode op) {")
-    vscl_end = text.find("\\n\\tvoid Int_Vrnds", vscl_start)
+    vscl_end = text.find("\n\tvoid Int_Vrnds", vscl_start)
     vscl_replacement = """void Int_VScl(MIPSOpcode op) {
         float s[4];
         float d[4];
