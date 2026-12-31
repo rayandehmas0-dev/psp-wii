@@ -75,6 +75,8 @@ jobs:
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
           python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/apply_memory_fastpath_patch.py" source
+          python3 "$GITHUB_WORKSPACE/tools/test_memory_fastpath_integration.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_pbp_reader_safety_patch.py" source
           python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
@@ -97,6 +99,7 @@ jobs:
           tests=(
             TestCPUFastPaths.py
             TestCPUMemory.py
+            TestMemoryFastPaths.py
             TestHiLo.py
             TestVectorArithmetic.py
             TestVFPULanes.py
