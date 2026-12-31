@@ -350,6 +350,12 @@ void TestHiLoInstruction(uint32_t guestInstruction, uint32_t source1,
       code, sizeof(code) / sizeof(code[0]));
   assert(result.status == EmitStatus::Ok);
   assert(ExecuteEmittedPPC(code, result.codeWords, &state));
+  if (state.lo != expectedLo || state.hi != expectedHi) {
+    std::fprintf(stderr,
+        "HI/LO mismatch guest=%08x rs=%08x rt=%08x got LO=%08x HI=%08x expected LO=%08x HI=%08x\\n",
+        guestInstruction, source1, source2, state.lo, state.hi,
+        expectedLo, expectedHi);
+  }
   assert(state.lo == expectedLo && state.hi == expectedHi);
   assert(state.r[3] == expectedR3);
   assert(state.r[0] == 0);
