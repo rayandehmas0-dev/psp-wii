@@ -58,14 +58,15 @@ def main() -> int:
 
     perf = replace_once(
         perf,
-        "bool PerfReport() {\n  if (GetSettings().performanceOverlay) UpdateSnapshot();",
+        "bool PerfReport() {\n  UpdateSnapshot();\n  const uint64_t span = PerfTime() - beginning;",
         "bool PerfReport() {\n"
         "  // The host loop calls this about every millisecond. When no consumer\n"
         "  // is enabled, check the two-second memory-pressure timer only once\n"
         "  // per 256 calls instead of reading the hardware clock every call.\n"
         "  static unsigned idlePoll = 0;\n"
         "  if (!PerfCountersEnabled() && (++idlePoll & 255u) != 0) return false;\n"
-        "  if (GetSettings().performanceOverlay) UpdateSnapshot();",
+        "  if (GetSettings().performanceOverlay) UpdateSnapshot();\n"
+        "  const uint64_t span = PerfTime() - beginning;",
         "idle report polling gate",
     )
     perf_path.write_text(perf, encoding="utf-8")
