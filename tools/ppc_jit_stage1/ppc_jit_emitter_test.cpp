@@ -42,6 +42,12 @@ uint32_t Special3(unsigned rs, unsigned rt, unsigned rd,
       (uint32_t(rd) << 11) | (uint32_t(sh) << 6) | fn;
 }
 
+uint32_t Special2(unsigned rs, unsigned rt, unsigned rd,
+                  unsigned sh, unsigned fn) {
+  return (28u << 26) | (uint32_t(rs) << 21) | (uint32_t(rt) << 16) |
+      (uint32_t(rd) << 11) | (uint32_t(sh) << 6) | fn;
+}
+
 uint32_t D(unsigned op, unsigned rt, unsigned ra, int32_t imm) {
   return (uint32_t(op) << 26) | (uint32_t(rt) << 21) |
       (uint32_t(ra) << 16) | (uint32_t(imm) & 0xffffu);
@@ -401,6 +407,8 @@ void TestOneInstruction(uint32_t guestInstruction, unsigned destination,
   TestMIPSStateLayout state = {};
   state.r[1] = source1;
   state.r[2] = source2;
+  state.lo = 0x13579bdfu;
+  state.hi = 0x2468ace0u;
   state.downcount = 100;
   const uint32_t guestPC = 0x08804000u;
   uint32_t code[32] = {};
@@ -413,6 +421,7 @@ void TestOneInstruction(uint32_t guestInstruction, unsigned destination,
   assert(ExecuteEmittedPPC(code, result.codeWords, &state));
   assert(state.r[destination] == expected);
   assert(state.r[0] == 0);
+  assert(state.lo == 0x13579bdfu && state.hi == 0x2468ace0u);
   assert(state.pc == guestPC + 4);
   assert(state.downcount == 99);
 }
@@ -683,6 +692,19 @@ int main() {
   TestOneInstruction(I(13, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89abfdefu); // ori
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
   TestOneInstruction(I(15, 0, 3, 0x8765u), 3, 0, 0, 0x87650000u);           // lui
+
+  // SPECIAL2 MUL writes only the low product word and preserves HI/LO.
+  TestOneInstruction(Special2(1, 2, 3, 0, 2), 3,
+                     0x7fffffffu, 2u, 0xfffffffeu);
+  TestOneInstruction(Special2(1, 2, 3, 0, 2), 3,
+                     0xffffffffu, 3u, 0xfffffffdu);
+  TestOneInstruction(Special2(1, 2, 3, 0, 2), 3,
+                     0x80000000u, 2u, 0u);
+  TestOneInstruction(Special2(1, 2, 0, 0, 2), 0,
+                     0x12345678u, 0x87654321u, 0u);
+  assert(Wii::Jit::IsSupportedInstruction(Special2(1, 2, 3, 0, 2)));
+  assert(!Wii::Jit::IsSupportedInstruction(Special2(1, 2, 3, 1, 2)));
+  assert(!Wii::Jit::IsSupportedInstruction(Special2(1, 2, 3, 0, 3)));
 
   // Native signed/unsigned multiply and architectural HI/LO register moves.
   TestHiLoInstruction(R(1, 2, 0, 0, 24), 0xffffffffu, 2u, 0, 0,
