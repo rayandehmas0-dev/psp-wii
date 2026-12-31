@@ -235,6 +235,40 @@ inline float VectorHorizontalDotProduct(const float *s, const float *t,
   return sum;
 }
 
+// VBFY consists of independent pairwise sums and differences, so each
+// result lane can use the validated paired-single ADD/SUB path without
+// changing the reference operation order.
+inline void VectorButterfly(float *d, const float *s, unsigned n,
+                            bool secondPattern) {
+  alignas(8) float left[4] = {};
+  alignas(8) float right[4] = {};
+  alignas(8) float sums[4] = {};
+  alignas(8) float differences[4] = {};
+  unsigned pairs = 1;
+  if (secondPattern) {
+    left[0] = s[0]; left[1] = s[1];
+    right[0] = s[2]; right[1] = s[3];
+    pairs = 2;
+  } else {
+    left[0] = s[0]; right[0] = s[1];
+    if (n == 4) {
+      left[1] = s[2]; right[1] = s[3];
+      pairs = 2;
+    }
+  }
+  VectorArithmetic<0>(sums, left, right, pairs);
+  VectorArithmetic<1>(differences, left, right, pairs);
+  if (secondPattern) {
+    d[0] = sums[0]; d[1] = sums[1];
+    d[2] = differences[0]; d[3] = differences[1];
+  } else {
+    d[0] = sums[0]; d[1] = differences[0];
+    if (n == 4) {
+      d[2] = sums[1]; d[3] = differences[1];
+    }
+  }
+}
+
 // Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
 // Broadway paired-single compare/select. All IEEE exceptional values use the
 // exact bit-oriented upstream VFPU reference semantics above.

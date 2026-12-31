@@ -208,6 +208,29 @@ def main() -> int:
         "\n\tvoid Int_Vbfy", hdp_replacement, "Wii::VectorHorizontalDotProduct")
     vfpu.write_text(text, encoding="utf-8")
 
+    # VBFY has independent add/sub lanes, so it can use the validated
+    # paired-single helpers without regrouping a reduction or changing order.
+    text = vfpu.read_text(encoding="utf-8")
+    vbfy_replacement = """\\tvoid Int_Vbfy(MIPSOpcode op) {
+        alignas(8) float s[4];
+        alignas(8) float d[4];
+        int vd = _VD;
+        int vs = _VS;
+        VectorSize sz = GetVecSize(op);
+        ReadVector(s, sz, vs);
+        ApplySwizzleS(s, sz);
+        const unsigned n = GetNumVectorElements(sz);
+        Wii::VectorButterfly(d, s, n, (op & 0x10000) != 0);
+        ApplyPrefixD(d, sz);
+        WriteVector(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "\\tvoid Int_Vbfy(MIPSOpcode op)",
+        "\\n\\tvoid Int_Vsrt1", vbfy_replacement, "Wii::VectorButterfly")
+    vfpu.write_text(text, encoding="utf-8")
+
     # Install the host-side differential test into the pinned source tree,
     # because the CI test loop runs from that tree rather than the overlay repo.
     test_origin = repo_root / "Wii/tests/TestVectorMinMax.py"
@@ -233,6 +256,17 @@ def main() -> int:
     else:
         shutil.copyfile(dot_test_origin, dot_test_destination)
         print("Installed VDOT/VHDP differential regression test")
+
+    butterfly_test_origin = repo_root / "Wii/tests/TestVectorButterfly.py"
+    butterfly_test_destination = source / "Wii/tests/TestVectorButterfly.py"
+    if not butterfly_test_origin.is_file():
+        raise SystemExit(f"Missing VBFY differential test: {butterfly_test_origin}")
+    if butterfly_test_destination.exists():
+        if butterfly_test_destination.read_bytes() != butterfly_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {butterfly_test_destination}")
+    else:
+        shutil.copyfile(butterfly_test_origin, butterfly_test_destination)
+        print("Installed VBFY differential regression test")
 
     scale_test_origin = repo_root / "Wii/tests/TestVectorScale.py"
     scale_test_destination = source / "Wii/tests/TestVectorScale.py"

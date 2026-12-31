@@ -172,6 +172,7 @@ jobs:
             TestVectorMinMax.py
             TestVectorScale.py
             TestVectorDot.py
+            TestVectorButterfly.py
             TestVFPULanes.py
             TestGXBridge.py
             TestGECommandDispatch.py
