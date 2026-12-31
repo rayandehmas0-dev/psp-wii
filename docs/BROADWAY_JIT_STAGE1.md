@@ -72,7 +72,3 @@ VHDP preserve the reference accumulation order; their lane multiplications use
 the VMUL helper. This remains partial VFPU coverage. Graphics fidelity and
 performance are separate GE-to-GX tasks; the CPU JIT does not itself improve
 rendering.
- up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted; signed/unsigned DIV still use the interpreter to preserve divide-by-zero and overflow semantics. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
-memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
-and performance are separate GE-to-GX tasks; the CPU JIT does not itself
-improve rendering.
