@@ -21,6 +21,8 @@ int cacheInitState = 0;
 
 static_assert(offsetof(MIPSState, r) == 0, "JIT expects MIPSState::r at offset zero");
 static_assert(offsetof(MIPSState, pc) == 964, "MIPSState::pc offset changed");
+static_assert(offsetof(MIPSState, lo) == kMIPSStateLoOffset, "MIPSState::lo offset changed");
+static_assert(offsetof(MIPSState, hi) == kMIPSStateHiOffset, "MIPSState::hi offset changed");
 static_assert(offsetof(MIPSState, downcount) == 992, "MIPSState::downcount offset changed");
 
 bool EnsureCache() {

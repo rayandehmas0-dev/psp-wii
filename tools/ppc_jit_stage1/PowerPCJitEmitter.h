@@ -25,6 +25,9 @@ struct EmitResult {
 
 static constexpr size_t kMaxBlockInstructions = 32;
 static constexpr size_t kMinJitBlockInstructions = 3;
+// Fixed guest-state offsets verified against MIPSState in the runtime.
+static constexpr int32_t kMIPSStateLoOffset = 968;
+static constexpr int32_t kMIPSStateHiOffset = 972;
 // MAX/MIN use a conditional branch; the worst case is seven PPC words.
 static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 7 + 8;
 
@@ -35,9 +38,10 @@ bool IsSupportedInstruction(uint32_t guestWord);
 // whose r[32] array begins at offset zero. The supplied offsets identify
 // MIPSState::pc and MIPSState::downcount. On return, both are updated.
 //
-// Only straight-line integer ALU instructions are accepted. Branches, memory,
-// traps, coprocessors, VFPU, and instructions with external side effects are
-// rejected. The function writes into a fixed stack staging array first, so
+// Only straight-line integer ALU and HI/LO instructions are accepted.
+// Branches, guest-memory operations, traps, coprocessors, VFPU, and other
+// externally visible operations are rejected. The function writes into a
+// fixed stack staging array first, so
 // failure never leaves a partial block in the caller's output buffer.
 EmitResult EmitStraightLine(
     const uint32_t *guestWords,

@@ -12,9 +12,10 @@ Every cached source word is compared with live guest memory before execution,
 covering self-modifying code and DMA writes even where no explicit invalidation
 callback exists. Code publication synchronizes the data and instruction caches.
 
-Branches, delay slots, memory operations, syscalls, traps, coprocessors, VFPU,
+Branches, delay slots, guest-memory operations, syscalls, traps, coprocessors, VFPU,
 unsupported opcodes, debug builds and full instruction tracing remain on the
-interpreter path. The block budget respects downcount, CoreTiming deadlines,
+interpreter path. DIV and multiply-accumulate variants deliberately retain
+interpreter fallback. The block budget respects downcount, CoreTiming deadlines,
 the 4096-instruction stop-poll boundary and stop requests. The interpreter
 rechecks the CoreTiming deadline immediately after a generated block.
 
@@ -29,6 +30,7 @@ Supported operations:
 - `sll`, `srl`, `sra`, `sllv`, `srlv`, `srav`, `rotr`, `rotrv`
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
+- `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
 
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
 dispatching overflow exceptions; the generated instructions match that actual

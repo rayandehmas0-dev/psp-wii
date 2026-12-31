@@ -85,6 +85,16 @@ inline void StoreGuestRegister(uint32_t *words, size_t *count,
     Append(words, count, DForm(36, hostReg, 3, int32_t(guestReg * 4)));
 }
 
+inline void LoadMIPSStateWord(uint32_t *words, size_t *count,
+                              unsigned hostReg, int32_t offset) {
+  Append(words, count, DForm(32, hostReg, 3, offset));
+}
+
+inline void StoreMIPSStateWord(uint32_t *words, size_t *count,
+                               unsigned hostReg, int32_t offset) {
+  Append(words, count, DForm(36, hostReg, 3, offset));
+}
+
 bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   // NOP is a real, common MIPS instruction encoding. It emits no PPC
   // operation; the block epilogue still advances PC and downcount for it.
@@ -198,6 +208,39 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 
   if (primary != 0)
     return false;
+
+  // HI/LO transfers and 32x32->64 multiplies have no guest-memory,
+  // exception, or control-flow effects. State offsets are compile-time
+  // checked against MIPSState by the Wii runtime.
+  if (fn == 16 || fn == 18) {  // mfhi / mflo
+    if (rs != 0 || rt != 0 || shamt != 0)
+      return false;
+    LoadMIPSStateWord(words, count, 6,
+        fn == 16 ? kMIPSStateHiOffset : kMIPSStateLoOffset);
+    StoreGuestRegister(words, count, rd, 6);
+    return true;
+  }
+  if (fn == 17 || fn == 19) {  // mthi / mtlo
+    if (rt != 0 || rd != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 6);
+    StoreMIPSStateWord(words, count, 6,
+        fn == 17 ? kMIPSStateHiOffset : kMIPSStateLoOffset);
+    return true;
+  }
+  if (fn == 24 || fn == 25) {  // mult / multu
+    if (rd != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 4);
+    LoadGuestRegister(words, count, rt, 5);
+    // PPC mulhw/mulhwu writes the signed/unsigned high half; mullw
+    // writes the low 32 bits. The low half is identical modulo 2^32.
+    Append(words, count, XFormArithmetic(6, 4, 5, fn == 24 ? 75 : 11));
+    StoreMIPSStateWord(words, count, 6, kMIPSStateHiOffset);
+    Append(words, count, XFormArithmetic(6, 4, 5, 235));
+    StoreMIPSStateWord(words, count, 6, kMIPSStateLoOffset);
+    return true;
+  }
 
   // Fixed shifts use rt as their source. Variable shifts use rs as the
   // shift-count source and rt as the value source.

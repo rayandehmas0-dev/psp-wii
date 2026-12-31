@@ -10,9 +10,21 @@
 namespace {
 struct TestMIPSStateLayout {
   uint32_t r[32];
+  // Match the real MIPSState offsets touched by generated code.
+  uint32_t reserved[209];
   uint32_t pc;
+  uint32_t lo;
+  uint32_t hi;
+  uint32_t fcr31;
+  uint32_t fpcond;
+  uint32_t other5;
+  uint32_t nextPC;
   int32_t downcount;
 };
+static_assert(offsetof(TestMIPSStateLayout, pc) == 964, "test PC offset");
+static_assert(offsetof(TestMIPSStateLayout, lo) == 968, "test LO offset");
+static_assert(offsetof(TestMIPSStateLayout, hi) == 972, "test HI offset");
+static_assert(offsetof(TestMIPSStateLayout, downcount) == 992, "test downcount offset");
 
 uint32_t I(unsigned op, unsigned rs, unsigned rt, uint16_t imm) {
   return (uint32_t(op) << 26) | (uint32_t(rs) << 21) |
@@ -92,9 +104,9 @@ uint32_t LowBitMask(unsigned bits) {
 // without attempting to execute Broadway machine code on the host CPU.
 bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
                        TestMIPSStateLayout *state) {
-  static_assert(sizeof(TestMIPSStateLayout) == 34 * sizeof(uint32_t),
-                "test MIPS state must have a contiguous word layout");
-  uint32_t memory[34] = {};
+  static_assert(sizeof(TestMIPSStateLayout) == 249 * sizeof(uint32_t),
+                "test MIPS state must match the guest-state layout");
+  uint32_t memory[sizeof(TestMIPSStateLayout) / sizeof(uint32_t)] = {};
   uint32_t host[32] = {};
   uint32_t conditionRegister = 0;
   memcpy(memory, state, sizeof(memory));
@@ -245,6 +257,34 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
     }
   }
   return false;  // Every emitted function must terminate with blr.
+}
+
+void TestHiLoInstruction(uint32_t guestInstruction, uint32_t source1,
+                         uint32_t source2, uint32_t initialLo,
+                         uint32_t initialHi, uint32_t expectedLo,
+                         uint32_t expectedHi, uint32_t expectedR3) {
+  using Wii::Jit::EmitResult;
+  using Wii::Jit::EmitStatus;
+  TestMIPSStateLayout state = {};
+  state.r[1] = source1;
+  state.r[2] = source2;
+  state.r[3] = 0x13579bdfu;
+  state.lo = initialLo;
+  state.hi = initialHi;
+  state.downcount = 100;
+  const uint32_t guestPC = 0x08804000u;
+  uint32_t code[32] = {};
+  const EmitResult result = Wii::Jit::EmitStraightLine(
+      &guestInstruction, 1, guestPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      code, sizeof(code) / sizeof(code[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(ExecuteEmittedPPC(code, result.codeWords, &state));
+  assert(state.lo == expectedLo && state.hi == expectedHi);
+  assert(state.r[3] == expectedR3);
+  assert(state.r[0] == 0);
+  assert(state.pc == guestPC + 4 && state.downcount == 99);
 }
 
 void TestOneInstruction(uint32_t guestInstruction, unsigned destination,
@@ -490,6 +530,30 @@ int main() {
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
   TestOneInstruction(I(15, 0, 3, 0x8765u), 3, 0, 0, 0x87650000u);           // lui
 
+  // Native signed/unsigned multiply and architectural HI/LO register moves.
+  TestHiLoInstruction(R(1, 2, 0, 0, 24), 0xffffffffu, 2u, 0, 0,
+                      0xfffffffeu, 0xffffffffu, 0x13579bdfu); // mult -1 * 2
+  TestHiLoInstruction(R(1, 2, 0, 0, 25), 0xffffffffu, 2u, 0, 0,
+                      0xfffffffeu, 1u, 0x13579bdfu); // multu 0xffffffff * 2
+  TestHiLoInstruction(R(1, 2, 0, 0, 24), 0x80000000u, 0xffffffffu, 0, 0,
+                      0x80000000u, 0u, 0x13579bdfu); // signed boundary
+  TestHiLoInstruction(R(1, 2, 0, 0, 25), 0x80000000u, 2u, 0, 0,
+                      0u, 1u, 0x13579bdfu); // unsigned high half
+  TestHiLoInstruction(R(0, 0, 3, 0, 16), 0, 0, 0x12345678u, 0xdeadbeefu,
+                      0x12345678u, 0xdeadbeefu, 0xdeadbeefu); // mfhi
+  TestHiLoInstruction(R(0, 0, 3, 0, 18), 0, 0, 0x12345678u, 0xdeadbeefu,
+                      0x12345678u, 0xdeadbeefu, 0x12345678u); // mflo
+  TestHiLoInstruction(R(1, 0, 0, 0, 17), 0xa5a55a5au, 0, 0x12345678u, 0,
+                      0x12345678u, 0xa5a55a5au, 0x13579bdfu); // mthi
+  TestHiLoInstruction(R(1, 0, 0, 0, 19), 0x5aa5a55au, 0, 0, 0x87654321u,
+                      0x5aa5a55au, 0x87654321u, 0x13579bdfu); // mtlo
+  TestHiLoInstruction(R(0, 0, 0, 0, 17), 0, 0, 0, 0x12345678u,
+                      0, 0, 0x13579bdfu); // mthi $zero
+  TestHiLoInstruction(R(0, 0, 0, 0, 19), 0, 0, 0x12345678u, 0,
+                      0, 0, 0x13579bdfu); // mtlo $zero
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 1, 24)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 25)));
+
   TestOneInstruction(R(0, 2, 3, 7, 0), 3, 0, 0x01234567u, 0x91a2b380u);     // sll
   TestOneInstruction(R(0, 2, 3, 4, 2), 3, 0, 0x81234567u, 0x08123456u);     // srl
   TestOneInstruction(R(0, 2, 3, 4, 3), 3, 0, 0x81234567u, 0xf8123456u);     // sra
@@ -615,6 +679,6 @@ int main() {
   assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 44)));   // max
   assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 45)));   // min
   assert(!Wii::Jit::IsSupportedInstruction(I(4, 1, 2, 1)));
-  puts("PASS: Broadway emitter host tests (expanded ALU, comparisons, timing epilogue, unsupported-op fallback).");
+  puts("PASS: Broadway emitter host tests (integer ALU, HI/LO multiply/transfers, comparisons, timing epilogue, unsupported-op fallback).");
   return 0;
 }
