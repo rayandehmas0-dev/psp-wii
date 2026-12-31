@@ -31,6 +31,7 @@ Supported operations:
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
 - `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
+- `movz`, `movn` (conditional move using CR0 and a local PPC branch)
 
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
 dispatching overflow exceptions; the generated instructions match that actual
@@ -54,8 +55,7 @@ measured performance.
 
 ## Remaining work
 
-This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores, branches and
-VFPU instructions remain interpreted. Further CPU gains require verified
+This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted. Existing VFPU arithmetic handlers now have a guarded Broadway paired-single path for `vadd`, `vsub`, `vmul`, and `vdiv`, with startup scalar comparison and exceptional-value fallback. Further CPU gains require verified
 memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
 and performance are separate GE-to-GX tasks; the CPU JIT does not itself
 improve rendering.

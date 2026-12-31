@@ -208,6 +208,21 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
   // HI/LO transfers and 32x32->64 multiplies have no guest-memory,
   // exception, or control-flow effects. State offsets are compile-time
   // checked against MIPSState by the Wii runtime.
+  if (fn == 10 || fn == 11) {  // movz / movn
+    if (shamt != 0)
+      return false;
+    if (rd == 0)
+      return true;
+    LoadGuestRegister(words, count, rs, 4);
+    LoadGuestRegister(words, count, rt, 5);
+    Append(words, count, XFormCompare(5, 0, 0));  // cmpw r5,r0
+    // BO=4 skips the store when EQ is false (MOVZ predicate failed);
+    // BO=12 skips it when EQ is true (MOVN predicate failed).
+    Append(words, count, BForm(fn == 10 ? 4 : 12, 2, 8));
+    StoreGuestRegister(words, count, rd, 4);
+    return true;
+  }
+
   if (fn == 16 || fn == 18) {  // mfhi / mflo
     if (rs != 0 || rt != 0 || shamt != 0)
       return false;

@@ -31,6 +31,7 @@ inline void ExecutePairedSingle(unsigned operation, float *destination,
     case 0: WII_PS_BINARY("ps_add"); break;
     case 1: WII_PS_BINARY("ps_sub"); break;
     case 2: WII_PS_BINARY("ps_mul"); break;
+    case 3: WII_PS_BINARY("ps_div"); break;
     default: break;
   }
 #undef WII_PS_BINARY
@@ -62,11 +63,12 @@ inline bool PairedSingleArithmeticEnabled() {
         std::memcpy(&a[lane], &bitsA, sizeof(bitsA));
         std::memcpy(&b[lane], &bitsB, sizeof(bitsB));
       }
-      for (unsigned operation = 0; operation < 3 && passed; ++operation) {
+      for (unsigned operation = 0; operation < 4 && passed; ++operation) {
         ExecutePairedSingle(operation, actual, a, b);
         for (unsigned lane = 0; lane < 2; ++lane) {
           const float expected = operation == 0 ? a[lane] + b[lane] :
-              operation == 1 ? a[lane] - b[lane] : a[lane] * b[lane];
+              operation == 1 ? a[lane] - b[lane] :
+              operation == 2 ? a[lane] * b[lane] : a[lane] / b[lane];
           uint32_t expectedBits;
           std::memcpy(&expectedBits, &expected, sizeof(expectedBits));
           if (VectorFloatBits(&actual[lane]) != expectedBits) {
@@ -98,7 +100,7 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
   const std::uintptr_t bytes=std::uintptr_t(n)*sizeof(float);
   const bool aliases=(db<sb+bytes&&sb<db+bytes) ||
       (db<tb+bytes&&tb<db+bytes);
-  if(Operation<3 && n>=2 && !aliases && PairedSingleArithmeticEnabled()) {
+  if(Operation<4 && n>=2 && !aliases && PairedSingleArithmeticEnabled()) {
     for(;i+1<n;i+=2) {
       const bool safeInputs =
           IsNormalFiniteVectorFloat(s+i) && IsNormalFiniteVectorFloat(s+i+1) &&
@@ -114,6 +116,8 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
             if(Operation==0)d[i+lane]=s[i+lane]+t[i+lane];
             if(Operation==1)d[i+lane]=s[i+lane]-t[i+lane];
             if(Operation==2)d[i+lane]=s[i+lane]*t[i+lane];
+          if(Operation==3)d[i+lane]=s[i+lane]/t[i+lane];
+            if(Operation==3)d[i+lane]=s[i+lane]/t[i+lane];
           }
         }
       } else {

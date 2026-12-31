@@ -145,10 +145,10 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
         const unsigned bo = (instruction >> 21) & 31;
         const unsigned bi = (instruction >> 16) & 31;
         const int32_t displacement = int32_t(int16_t(instruction & 0xfffcu));
-        if (bo != 12)
+        if (bo != 12 && bo != 4)
           return false;
         const bool condition = ((conditionRegister >> (31 - bi)) & 1u) != 0;
-        if (condition)
+        if ((bo == 12 && condition) || (bo == 4 && !condition))
           pc = size_t(int64_t(pc) + displacement / 4 - 1);
         break;
       }
@@ -310,6 +310,31 @@ void TestHiLoInstruction(uint32_t guestInstruction, uint32_t source1,
   assert(ExecuteEmittedPPC(code, result.codeWords, &state));
   assert(state.lo == expectedLo && state.hi == expectedHi);
   assert(state.r[3] == expectedR3);
+  assert(state.r[0] == 0);
+  assert(state.pc == guestPC + 4 && state.downcount == 99);
+}
+
+void TestConditionalMoveInstruction(uint32_t guestInstruction,
+                                    uint32_t source, uint32_t condition,
+                                    uint32_t initialDestination,
+                                    uint32_t expectedDestination) {
+  using Wii::Jit::EmitResult;
+  using Wii::Jit::EmitStatus;
+  TestMIPSStateLayout state = {};
+  state.r[1] = source;
+  state.r[2] = condition;
+  state.r[3] = initialDestination;
+  state.downcount = 100;
+  const uint32_t guestPC = 0x08804000u;
+  uint32_t code[32] = {};
+  const EmitResult result = Wii::Jit::EmitStraightLine(
+      &guestInstruction, 1, guestPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      code, sizeof(code) / sizeof(code[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(ExecuteEmittedPPC(code, result.codeWords, &state));
+  assert(state.r[3] == expectedDestination);
   assert(state.r[0] == 0);
   assert(state.pc == guestPC + 4 && state.downcount == 99);
 }
@@ -693,6 +718,20 @@ int main() {
   TestOneInstruction(R(1, 2, 3, 0, 4), 3, 0xffffffe1u, 0x40000001u, 0x80000002u); // sllv
   TestOneInstruction(R(1, 2, 3, 0, 6), 3, 0xffffffe1u, 0x80000002u, 0x40000001u); // srlv
   TestOneInstruction(R(1, 2, 3, 0, 7), 3, 0xffffffe1u, 0x80000003u, 0xc0000001u); // srav
+
+  // MOVZ/MOVN conditionally update the destination and preserve the old
+  // destination value when their predicate is false.
+  TestConditionalMoveInstruction(R(1, 2, 3, 0, 10), 0x12345678u, 0u,
+                                 0xa5a5a5a5u, 0x12345678u); // movz true
+  TestConditionalMoveInstruction(R(1, 2, 3, 0, 10), 0x12345678u, 7u,
+                                 0xa5a5a5a5u, 0xa5a5a5a5u); // movz false
+  TestConditionalMoveInstruction(R(1, 2, 3, 0, 11), 0x87654321u, 9u,
+                                 0x5a5a5a5au, 0x87654321u); // movn true
+  TestConditionalMoveInstruction(R(1, 2, 3, 0, 11), 0x87654321u, 0u,
+                                 0x5a5a5a5au, 0x5a5a5a5au); // movn false
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 10)));
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 11)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 1, 10)));
 
   TestOneInstruction(R(1, 2, 3, 0, 32), 3, 0x7fffffffu, 1u, 0x80000000u); // add wrap
   TestOneInstruction(R(1, 2, 3, 0, 33), 3, 0x7fffffffu, 0x80000002u, 1u); // addu
