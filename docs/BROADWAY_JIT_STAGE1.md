@@ -55,7 +55,7 @@ measured performance.
 
 ## Remaining work
 
-This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted. Existing VFPU arithmetic handlers now have a guarded Broadway paired-single path for `vadd`, `vsub`, `vmul`, and `vdiv`, with startup scalar comparison and exceptional-value fallback. Further CPU gains require verified
+This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
 memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
 and performance are separate GE-to-GX tasks; the CPU JIT does not itself
 improve rendering.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Install the self-tested Broadway paired-single VFPU arithmetic path."""
+"""Install exact-fallback Broadway paired-single VFPU arithmetic helpers."""
 from pathlib import Path
 import shutil
 import sys
@@ -32,8 +32,54 @@ def main() -> int:
         )
         if not all(token in old for token in required):
             raise SystemExit("Upstream VFPU helper changed; refusing an unverified replacement")
+        destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(origin, destination)
-        print("Installed self-tested Broadway paired-single VFPU arithmetic")
+        print("Installed independently self-tested Broadway paired-single VFPU operations")
+
+    # Route VMIN/VMAX through the guarded pairwise helper. Exceptional values,
+    # zeros, subnormals, aliasing and unsupported states retain the reference.
+    vfpu = source / "Core/MIPS/MIPSIntVFPU.cpp"
+    text = vfpu.read_text(encoding="utf-8")
+    start = text.find("\tvoid Int_Vminmax(MIPSOpcode op) {")
+    if start < 0:
+        start = text.find("void Int_Vminmax(MIPSOpcode op) {")
+    end = text.find("\n\t// This doesn't quite pass all the tests", start)
+    replacement = """\tvoid Int_Vminmax(MIPSOpcode op) {
+\t\tint vt = _VT;
+\t\tint vs = _VS;
+\t\tint vd = _VD;
+\t\tint cond = op & 15;
+\t\tVectorSize sz = GetVecSize(op);
+\t\tint numElements = GetNumVectorElements(sz);
+\t\tfloat s[4], t[4], d[4];
+\t\tReadVector(s, sz, vs);
+\t\tApplySwizzleS(s, sz);
+\t\tReadVector(t, sz, vt);
+\t\tApplySwizzleT(t, sz);
+\t\tswitch ((op >> 23) & 3) {
+\t\tcase 2: Wii::VectorMinMax<0>(d, s, t, numElements); break; // vmin
+\t\tcase 3: Wii::VectorMinMax<1>(d, s, t, numElements); break; // vmax
+\t\tdefault:
+\t\t\t_dbg_assert_msg_(CPU,0,"unknown min/max op %d", cond);
+\t\t\tPC += 4;
+\t\t\tEatPrefixes();
+\t\t\treturn;
+\t\t}
+\t\tApplyPrefixD(d, sz);
+\t\tWriteVector(d, sz, vd);
+\t\tPC += 4;
+\t\tEatPrefixes();
+\t}
+"""
+    if start < 0 or end < 0:
+        if "Wii::VectorMinMax<0>" not in text or "Wii::VectorMinMax<1>" not in text:
+            raise SystemExit("Could not isolate the upstream Int_Vminmax function")
+    elif "Wii::VectorMinMax<0>" not in text[start:end]:
+        text = text[:start] + replacement + text[end:]
+        vfpu.write_text(text, encoding="utf-8")
+        print("Enabled guarded paired-single VMIN/VMAX with exact reference fallback")
+    else:
+        print("Guarded paired-single VMIN/VMAX already installed")
 
     cmake = source / "Wii/Build.cmake"
     text = cmake.read_text(encoding="utf-8")

@@ -4,7 +4,6 @@
 #include <cstring>
 
 namespace Wii {
-#if defined(WII_PAIRED_SINGLE) && defined(__powerpc__) && !defined(PPSSPP_WII_PORTABLE_TEST)
 inline uint32_t VectorFloatBits(const float *value) {
   uint32_t bits;
   std::memcpy(&bits, value, sizeof(bits));
@@ -17,13 +16,48 @@ inline bool IsNormalFiniteVectorFloat(const float *value) {
   return exponent != 0 && exponent != 0x7f800000u;
 }
 
+inline bool IsNaNOrInfinityVectorFloat(const float *value) {
+  return (VectorFloatBits(value) & 0x7f800000u) == 0x7f800000u;
+}
+
+// Exact scalar semantics used by the upstream VFPU VMIN/VMAX handler.
+// Operation 0 is min(t, s); operation 1 is max(t, s). NaN and infinity
+// ordering is intentionally bit-based, matching the reference interpreter.
+template<unsigned Operation>
+inline float VectorMinMaxReferenceValue(float s, float t) {
+  if (IsNaNOrInfinityVectorFloat(&s) || IsNaNOrInfinityVectorFloat(&t)) {
+    const int32_t sb = int32_t(VectorFloatBits(&s));
+    const int32_t tb = int32_t(VectorFloatBits(&t));
+    int32_t result;
+    if (sb < 0 && tb < 0) {
+      // For two negative values, VMIN takes max(t,s), VMAX takes min(t,s).
+      if (Operation == 0)
+        result = tb < sb ? sb : tb;
+      else
+        result = tb < sb ? tb : sb;
+    } else {
+      // Otherwise VMIN takes min(t,s), VMAX takes max(t,s).
+      if (Operation == 0)
+        result = sb < tb ? sb : tb;
+      else
+        result = tb < sb ? sb : tb;
+    }
+    float value;
+    std::memcpy(&value, &result, sizeof(value));
+    return value;
+  }
+  // Preserve the upstream std::min(t,s) / std::max(t,s) tie behaviour.
+  return Operation == 0 ? (s < t ? s : t) : (s > t ? s : t);
+}
+
+#if defined(WII_PAIRED_SINGLE) && defined(__powerpc__) && !defined(PPSSPP_WII_PORTABLE_TEST)
 inline void ExecutePairedSingle(unsigned operation, float *destination,
                                 const float *source, const float *other) {
 #define WII_PS_BINARY(instruction) \
   __asm__ volatile( \
-      "psq_l 0,0(%1),0,0\n\t" \
-      "psq_l 1,0(%2),0,0\n\t" \
-      instruction " 0,0,1\n\t" \
+      "psq_l 0,0(%1),0,0\\n\\t" \
+      "psq_l 1,0(%2),0,0\\n\\t" \
+      instruction " 0,0,1\\n\\t" \
       "psq_st 0,0(%0),0,0" \
       : : "b"(destination), "b"(source), "b"(other) \
       : "fr0", "fr1", "memory")
@@ -32,21 +66,45 @@ inline void ExecutePairedSingle(unsigned operation, float *destination,
     case 1: WII_PS_BINARY("ps_sub"); break;
     case 2: WII_PS_BINARY("ps_mul"); break;
     case 3: WII_PS_BINARY("ps_div"); break;
+    case 4:
+      __asm__ volatile(
+          "psq_l 0,0(%1),0,0\\n\\t"
+          "psq_l 1,0(%2),0,0\\n\\t"
+          "ps_sub 2,0,1\\n\\t"
+          "ps_sel 0,2,0,1\\n\\t"
+          "psq_st 0,0(%0),0,0"
+          : : "b"(destination), "b"(source), "b"(other)
+          : "fr0", "fr1", "fr2", "memory");
+      break;
+    case 5:
+      __asm__ volatile(
+          "psq_l 0,0(%1),0,0\\n\\t"
+          "psq_l 1,0(%2),0,0\\n\\t"
+          "ps_sub 2,0,1\\n\\t"
+          "ps_sel 0,2,1,0\\n\\t"
+          "psq_st 0,0(%0),0,0"
+          : : "b"(destination), "b"(source), "b"(other)
+          : "fr0", "fr1", "fr2", "memory");
+      break;
     default: break;
   }
 #undef WII_PS_BINARY
 }
 
-// Validate Broadway paired-single arithmetic against scalar IEEE operations
-// once per process. Keep the path disabled after any mismatch; GQR0 is checked
-// on every call because it is shared console state.
-inline bool PairedSingleArithmeticEnabled() {
+// Validate each paired-single operation independently. A precision mismatch
+// in VDIV or VMIN/VMAX must not disable already-proven VADD/VSUB/VMUL paths.
+// GQR0 is checked on every call because it is shared console state.
+inline bool PairedSingleArithmeticEnabled(unsigned operation) {
+  if (operation >= 6)
+    return false;
   unsigned gqr0;
   __asm__ volatile("mfspr %0,912" : "=r"(gqr0));
   if (gqr0 != 0)
     return false;
-  static int validation = 0;
-  if (validation == 0) {
+  static unsigned validatedMask = 0;
+  static unsigned enabledMask = 0;
+  const unsigned bit = 1u << operation;
+  if (!(validatedMask & bit)) {
     bool passed = true;
     uint32_t seed = 0x51f15e5du;
     for (unsigned trial = 0; trial < 128 && passed; ++trial) {
@@ -63,24 +121,28 @@ inline bool PairedSingleArithmeticEnabled() {
         std::memcpy(&a[lane], &bitsA, sizeof(bitsA));
         std::memcpy(&b[lane], &bitsB, sizeof(bitsB));
       }
-      for (unsigned operation = 0; operation < 4 && passed; ++operation) {
-        ExecutePairedSingle(operation, actual, a, b);
-        for (unsigned lane = 0; lane < 2; ++lane) {
-          const float expected = operation == 0 ? a[lane] + b[lane] :
-              operation == 1 ? a[lane] - b[lane] :
-              operation == 2 ? a[lane] * b[lane] : a[lane] / b[lane];
-          uint32_t expectedBits;
-          std::memcpy(&expectedBits, &expected, sizeof(expectedBits));
-          if (VectorFloatBits(&actual[lane]) != expectedBits) {
-            passed = false;
-            break;
-          }
+      ExecutePairedSingle(operation, actual, a, b);
+      for (unsigned lane = 0; lane < 2; ++lane) {
+        float expected;
+        switch (operation) {
+          case 0: expected = a[lane] + b[lane]; break;
+          case 1: expected = a[lane] - b[lane]; break;
+          case 2: expected = a[lane] * b[lane]; break;
+          case 3: expected = a[lane] / b[lane]; break;
+          case 4: expected = VectorMinMaxReferenceValue<0>(a[lane], b[lane]); break;
+          default: expected = VectorMinMaxReferenceValue<1>(a[lane], b[lane]); break;
+        }
+        if (VectorFloatBits(&actual[lane]) != VectorFloatBits(&expected)) {
+          passed = false;
+          break;
         }
       }
     }
-    validation = passed ? 1 : -1;
+    validatedMask |= bit;
+    if (passed)
+      enabledMask |= bit;
   }
-  return validation > 0;
+  return (enabledMask & bit) != 0;
 }
 #endif
 
@@ -100,23 +162,19 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
   const std::uintptr_t bytes=std::uintptr_t(n)*sizeof(float);
   const bool aliases=(db<sb+bytes&&sb<db+bytes) ||
       (db<tb+bytes&&tb<db+bytes);
-  if(Operation<4 && n>=2 && !aliases && PairedSingleArithmeticEnabled()) {
+  if(Operation<4 && n>=2 && !aliases && PairedSingleArithmeticEnabled(Operation)) {
     for(;i+1<n;i+=2) {
       const bool safeInputs =
           IsNormalFiniteVectorFloat(s+i) && IsNormalFiniteVectorFloat(s+i+1) &&
           IsNormalFiniteVectorFloat(t+i) && IsNormalFiniteVectorFloat(t+i+1);
       if (safeInputs) {
-        // Load both operands before writing. Aliased source/destination
-        // ranges bypass this path entirely and retain scalar semantics.
         ExecutePairedSingle(Operation,d+i,s+i,t+i);
-        // Exceptional results can flush subnormals or differ at underflow;
-        // recompute those lanes with the scalar reference operation.
+        // Exceptional results can flush subnormals or differ at underflow.
         for (unsigned lane=0;lane<2;++lane) {
           if (!IsNormalFiniteVectorFloat(d+i+lane)) {
             if(Operation==0)d[i+lane]=s[i+lane]+t[i+lane];
             if(Operation==1)d[i+lane]=s[i+lane]-t[i+lane];
             if(Operation==2)d[i+lane]=s[i+lane]*t[i+lane];
-          if(Operation==3)d[i+lane]=s[i+lane]/t[i+lane];
             if(Operation==3)d[i+lane]=s[i+lane]/t[i+lane];
           }
         }
@@ -125,6 +183,7 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
           if(Operation==0)d[i+lane]=s[i+lane]+t[i+lane];
           if(Operation==1)d[i+lane]=s[i+lane]-t[i+lane];
           if(Operation==2)d[i+lane]=s[i+lane]*t[i+lane];
+          if(Operation==3)d[i+lane]=s[i+lane]/t[i+lane];
         }
       }
     }
@@ -136,5 +195,44 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
     if(Operation==2)d[i]=s[i]*t[i];
     if(Operation==3)d[i]=s[i]/t[i];
   }
+}
+
+// Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
+// Broadway paired-single compare/select. All IEEE exceptional values use the
+// exact bit-oriented upstream VFPU reference semantics above.
+template<unsigned Operation>
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline,optimize("Os")))
+#endif
+void VectorMinMax(float *d,const float *s,const float *t,unsigned n) {
+  unsigned i=0;
+#if defined(WII_PAIRED_SINGLE) && defined(__powerpc__) && !defined(PPSSPP_WII_PORTABLE_TEST)
+  const std::uintptr_t db=reinterpret_cast<std::uintptr_t>(d);
+  const std::uintptr_t sb=reinterpret_cast<std::uintptr_t>(s);
+  const std::uintptr_t tb=reinterpret_cast<std::uintptr_t>(t);
+  const std::uintptr_t bytes=std::uintptr_t(n)*sizeof(float);
+  const bool aliases=(db<sb+bytes&&sb<db+bytes) ||
+      (db<tb+bytes&&tb<db+bytes);
+  if(Operation<2 && n>=2 && !aliases &&
+     PairedSingleArithmeticEnabled(Operation+4)) {
+    for(;i+1<n;i+=2) {
+      const bool safeInputs =
+          IsNormalFiniteVectorFloat(s+i) && IsNormalFiniteVectorFloat(s+i+1) &&
+          IsNormalFiniteVectorFloat(t+i) && IsNormalFiniteVectorFloat(t+i+1);
+      if(safeInputs) {
+        ExecutePairedSingle(Operation+4,d+i,s+i,t+i);
+        for(unsigned lane=0;lane<2;++lane) {
+          if(!IsNormalFiniteVectorFloat(d+i+lane))
+            d[i+lane]=VectorMinMaxReferenceValue<Operation>(s[i+lane],t[i+lane]);
+        }
+      } else {
+        for(unsigned lane=0;lane<2;++lane)
+          d[i+lane]=VectorMinMaxReferenceValue<Operation>(s[i+lane],t[i+lane]);
+      }
+    }
+  }
+#endif
+  for(;i<n;++i)
+    d[i]=VectorMinMaxReferenceValue<Operation>(s[i],t[i]);
 }
 }

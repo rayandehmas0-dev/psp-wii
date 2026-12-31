@@ -103,6 +103,7 @@ jobs:
             TestMemoryFastPaths.py
             TestHiLo.py
             TestVectorArithmetic.py
+            TestVectorMinMax.py
             TestVFPULanes.py
             TestGXBridge.py
             TestGECommandDispatch.py
