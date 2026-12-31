@@ -347,7 +347,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     // for larger dividends, when DIVU is asked to divide by zero.
     Append(words, count, DForm(10, 0, 4, 0xffff));  // cmplwi dividend,0xffff
     const size_t largeDividendBranch = EmitBranch(words, count, 12, 1);  // bgt
-    Append(words, count, DForm(24, 6, 0, 0xffff));  // LO=0xffff
+    Append(words, count, DForm(24, 0, 6, 0xffff));  // ori r6,r0,0xffff
     const size_t zeroStoreBranch = EmitBranch(words, count, 20, 0);
     const size_t largeDividendLabel = *count;
     Append(words, count, DForm(14, 6, 0, -1));  // LO=0xffffffff
