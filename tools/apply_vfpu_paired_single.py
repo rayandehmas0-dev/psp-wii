@@ -81,6 +81,42 @@ def main() -> int:
     else:
         print("Guarded paired-single VMIN/VMAX already installed")
 
+    # Route VSCL through the same validated paired-single multiply helper.
+    # The scalar is broadcast only after the original T-prefix rule is applied.
+    vscl = source / "Core/MIPS/MIPSIntVFPU.cpp"
+    text = vscl.read_text(encoding="utf-8")
+    start = text.find("\\tvoid Int_VScl(MIPSOpcode op)")
+    end = text.find("\\n\\tvoid Int_Vrnds", start)
+    replacement = """\\tvoid Int_VScl(MIPSOpcode op)
+\\t{
+\\t\\tfloat s[4];
+\\t\\tfloat d[4];
+\\t\\tint vd = _VD;
+\\t\\tint vs = _VS;
+\\t\\tint vt = _VT;
+\\t\\tVectorSize sz = GetVecSize(op);
+\\t\\tReadVector(s, sz, vs);
+\\t\\tApplySwizzleS(s, sz);
+\\t\\tfloat scale = V(vt);
+\\t\\tif (currentMIPS->vfpuCtrl[VFPU_CTRL_TPREFIX] != 0xE4)
+\\t\\t\\tApplySwizzleT(&scale, V_Single);
+\\t\\tconst unsigned count = GetNumVectorElements(sz);
+\\t\\tconst float t[4] = {scale, scale, scale, scale};
+\\t\\tWii::VectorArithmetic<2>(d, s, t, count);
+\\t\\tApplyPrefixD(d, sz);
+\\t\\tWriteVector(d, sz, vd);
+\\t\\tPC += 4;
+\\t\\tEatPrefixes();
+\\t}
+"""
+    if start < 0 or end < 0:
+        if "Wii::VectorArithmetic<2>(d, s, t, count)" not in text:
+            raise SystemExit("Could not isolate upstream Int_VScl handler")
+    elif "Wii::VectorArithmetic<2>(d, s, t, count)" not in text[start:end]:
+        text = text[:start] + replacement + text[end:]
+        vscl.write_text(text, encoding="utf-8")
+        print("Enabled guarded paired-single VSCL multiply with original prefix semantics")
+
     # Install the host-side differential test into the pinned source tree,
     # because the CI test loop runs from that tree rather than the overlay repo.
     test_origin = repo_root / "Wii/tests/TestVectorMinMax.py"

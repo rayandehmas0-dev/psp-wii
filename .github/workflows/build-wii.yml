@@ -162,6 +162,7 @@ jobs:
             TestHiLo.py
             TestVectorArithmetic.py
             TestVectorMinMax.py
+            TestVectorScale.py
             TestVFPULanes.py
             TestGXBridge.py
             TestGECommandDispatch.py
