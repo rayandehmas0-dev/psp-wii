@@ -21,6 +21,44 @@ def main() -> int:
         if marker not in path.read_text(encoding="utf-8"):
             raise SystemExit(f"FAIL: {name} is missing PSP-library integration marker: {marker}")
 
+    for name, (path, markers) in {
+        "Main.cpp storage roots": (
+            source / "Wii/Main.cpp",
+            (
+                'File::CreateFullPath(pspRoot + "PSP/SAVEDATA/");',
+                'File::CreateFullPath(pspRoot + "PSP/SYSTEM/");',
+                'File::CreateFullPath(pspRoot + "PSP/TEXTURES/");',
+                'g_Config.memStickDirectory = pspRoot;',
+                'g_Config.Load((systemRoot + "ppsspp.ini").c_str());',
+                'Wii::SaveSettings(wiiSettingsPath)',
+            ),
+        ),
+        "System.cpp PSP folders": (
+            source / "Core/System.cpp",
+            (
+                'return g_Config.memStickDirectory + "PSP/SAVEDATA/";',
+                'return g_Config.memStickDirectory + "PSP/PPSSPP_STATE/";',
+                'return g_Config.memStickDirectory + "PSP/TEXTURES/";',
+            ),
+        ),
+        "sceIo.cpp memory-stick mount": (
+            source / "Core/HLE/sceIo.cpp",
+            ('DirectoryFileSystem(&pspFileSystem, g_Config.memStickDirectory, FILESYSTEM_SIMULATE_FAT32)',),
+        ),
+        "TextureReplacer.cpp per-game root": (
+            source / "Core/TextureReplacer.cpp",
+            ('basePath_ = GetSysDirectory(DIRECTORY_TEXTURES) + gameID_ + "/";',),
+        ),
+        "Config.cpp texture replacement default": (
+            source / "Core/Config.cpp",
+            ('ReportedConfigSetting("ReplaceTextures", &g_Config.bReplaceTextures, true, true, true)',),
+        ),
+    }.items():
+        text = path.read_text(encoding="utf-8")
+        for marker in markers:
+            if marker not in text:
+                raise SystemExit(f"FAIL: {name} is missing path/config marker: {marker}")
+
     compiler = os.environ.get("CXX", "g++")
     with tempfile.TemporaryDirectory(prefix="ppsspp4wii-pbp-test-") as tmp:
         binary = Path(tmp) / "psp-library-tests"
