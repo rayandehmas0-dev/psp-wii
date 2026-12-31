@@ -684,6 +684,14 @@ int main() {
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
   TestOneInstruction(I(15, 0, 3, 0x8765u), 3, 0, 0, 0x87650000u);           // lui
 
+  // SYNC is a zero-output instruction in this interpreter; its cycle and PC
+  // are still committed by the JIT block epilogue.
+  TestOneInstruction(R(0, 0, 0, 0, 15), 0, 0x12345678u, 0x87654321u, 0u);
+  TestOneInstruction(R(0, 0, 0, 7, 15), 0, 0x12345678u, 0x87654321u, 0u);
+  assert(Wii::Jit::IsSupportedInstruction(R(0, 0, 0, 31, 15)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 0, 0, 0, 15)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(0, 1, 0, 0, 15)));
+
   // Native signed/unsigned multiply and architectural HI/LO register moves.
   TestHiLoInstruction(R(1, 2, 0, 0, 24), 0xffffffffu, 2u, 0, 0,
                       0xfffffffeu, 0xffffffffu, 0x13579bdfu); // mult -1 * 2
