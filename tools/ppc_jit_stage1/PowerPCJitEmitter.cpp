@@ -218,17 +218,6 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     return true;
   }
 
-  // Allegrex SPECIAL2 MUL writes the low 32 bits to rd and leaves HI/LO unchanged.
-  if (primary == 28 && fn == 2) {
-    if (shamt != 0)
-      return false;
-    LoadGuestRegister(words, count, rs, 4);
-    LoadGuestRegister(words, count, rt, 5);
-    Append(words, count, XFormArithmetic(6, 4, 5, 235));  // mullw
-    StoreGuestRegister(words, count, rd, 6);
-    return true;
-  }
-
   if (primary != 0)
     return false;
 
