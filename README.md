@@ -53,7 +53,7 @@ psp/system/wii.ini
 psp/system/ppsspp.ini
 ```
 
-Copy both `apps/` and `psp/` to the root of the FAT32 SD/USB device. The browser searches recursively under `<device>:/psp/games/` for `.iso`, `.cso`, and `.pbp` images. The PSP-compatible storage layout is preserved: savedata goes in `psp/PSP/SAVEDATA/`, texture replacement files in `psp/PSP/TEXTURES/`, and PSP system data in `psp/PSP/SYSTEM/`. Emulator-specific options are stored in `psp/system/wii.ini` and `psp/system/ppsspp.ini`.
+Copy both `apps/` and `psp/` to the root of the FAT32 SD/USB device. The browser searches recursively under `<device>:/psp/games/` for `.iso`, `.cso`, and `.pbp` images. The PSP-compatible storage layout is preserved: savedata goes in `psp/PSP/SAVEDATA/`, per-game texture replacement files in `psp/PSP/TEXTURES/<GAME_ID>/`, and PSP system data in `psp/PSP/SYSTEM/`. Emulator-specific options are stored in `psp/system/wii.ini` and `psp/system/ppsspp.ini`.
 
 PBP support here includes filename discovery and structural preflight of the eight section offsets before the upstream PPSSPP loader receives the file. It does not, by itself, prove that every PBP subtype or protected PSN package can run. Keep the original DOL as a backup until the new build has been tested on a real Wii.
 
