@@ -85,8 +85,8 @@ def main() -> int:
     # The scalar is broadcast only after the original T-prefix rule is applied.
     vscl = source / "Core/MIPS/MIPSIntVFPU.cpp"
     text = vscl.read_text(encoding="utf-8")
-    start = text.find("\\tvoid Int_VScl(MIPSOpcode op)")
-    end = text.find("\\n\\tvoid Int_Vrnds", start)
+    start = text.find("\tvoid Int_VScl(MIPSOpcode op)")
+    end = text.find("\n\tvoid Int_Vrnds", start)
     replacement = """\\tvoid Int_VScl(MIPSOpcode op)
 \\t{
 \\t\\tfloat s[4];
@@ -131,6 +131,17 @@ def main() -> int:
     else:
         shutil.copyfile(test_origin, test_destination)
         print("Installed VMIN/VMAX differential regression test")
+
+    scale_test_origin = repo_root / "Wii/tests/TestVectorScale.py"
+    scale_test_destination = source / "Wii/tests/TestVectorScale.py"
+    if not scale_test_origin.is_file():
+        raise SystemExit(f"Missing VSCL differential test: {scale_test_origin}")
+    if scale_test_destination.exists():
+        if scale_test_destination.read_bytes() != scale_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {scale_test_destination}")
+    else:
+        shutil.copyfile(scale_test_origin, scale_test_destination)
+        print("Installed VSCL differential regression test")
 
     cmake = source / "Wii/Build.cmake"
     text = cmake.read_text(encoding="utf-8")
