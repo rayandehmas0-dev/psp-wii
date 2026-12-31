@@ -74,23 +74,79 @@ jobs:
           git -C source fetch --depth 1 origin d9c9bfebd4a84a94ad167e681be14605a9187d51
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "d9c9bfebd4a84a94ad167e681be14605a9187d51"
-          python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_vfpu_paired_single.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_memory_fastpath_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_memory_fastpath_integration.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_pbp_reader_safety_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_gx_sprite_gate_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_gx_sprite_gate.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_gx_triangles.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_gx_triangle_gate.py" source
-          python3 "$GITHUB_WORKSPACE/tools/apply_idle_overhead_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_idle_overhead_patch.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_psp_library.py" source
-          python3 "$GITHUB_WORKSPACE/tools/test_pbp_reader_safety.py" source
-          python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
+
+      - name: Apply hot-path CPU optimization
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_hotpath_patch.py" source
+
+      - name: Apply VFPU paired-single operations
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_vfpu_paired_single.py" source
+
+      - name: Apply Wii memory fast path
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_memory_fastpath_patch.py" source
+
+      - name: Test Wii memory fast path integration
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_memory_fastpath_integration.py" source
+
+      - name: Apply PSP library and content support
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_psp_library_patch.py" source
+
+      - name: Apply PBP reader safety checks
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_pbp_reader_safety_patch.py" source
+
+      - name: Install Broadway JIT emitter and runtime
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
+
+      - name: Test Broadway JIT emitter and cache
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source
+
+      - name: Apply GX sprite eligibility gate
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_gx_sprite_gate_patch.py" source
+
+      - name: Test GX sprite eligibility
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_gx_sprite_gate.py" source
+
+      - name: Apply guarded GX flat-triangle path
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_gx_triangles.py" source
+
+      - name: Test guarded GX flat-triangle path
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_gx_triangle_gate.py" source
+
+      - name: Apply idle performance-overhead reduction
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/apply_idle_overhead_patch.py" source
+
+      - name: Test idle performance-overhead reduction
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_idle_overhead_patch.py" source
+
+      - name: Test PSP library support
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_psp_library.py" source
+
+      - name: Test PBP reader safety
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_pbp_reader_safety.py" source
+
+      - name: Audit Wii backend
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/audit_wii_backend.py" source
+
+      - name: Check patch whitespace and report source diff
+        shell: bash
+        run: |
+          set -euxo pipefail
           git -C source diff --check
           git -C source diff --stat
 
