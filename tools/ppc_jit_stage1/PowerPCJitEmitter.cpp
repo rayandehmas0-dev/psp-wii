@@ -223,6 +223,17 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
     return true;
   }
 
+  // The pinned interpreter treats these CACHE operations as no-ops.
+  // Unknown functions stay interpreted to preserve its diagnostic logging.
+  if (primary == 47) {
+    switch (rt) {
+      case 8: case 24: case 25: case 27: case 30:
+        return true;
+      default:
+        return false;
+    }
+  }
+
   if (primary != 0)
     return false;
 

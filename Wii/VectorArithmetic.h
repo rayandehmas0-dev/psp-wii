@@ -292,6 +292,16 @@ inline void VectorMatrixMultiply(float *d, const float *s, const float *t,
   }
 }
 
+// VDET computes s0*t1 - s1*t0. Pair only independent products; preserve
+// the interpreter's final scalar subtraction order.
+inline float VectorDeterminant(const float *s, const float *t) {
+  alignas(8) float left[2] = {s[0], s[1]};
+  alignas(8) float right[2] = {t[1], t[0]};
+  alignas(8) float products[2] = {};
+  VectorArithmetic<2>(products, left, right, 2);
+  return products[0] - products[1];
+}
+
 // Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
 // Broadway paired-single compare/select. All IEEE exceptional values use the
 // exact bit-oriented upstream VFPU reference semantics above.

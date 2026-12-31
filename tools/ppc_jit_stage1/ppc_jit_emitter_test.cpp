@@ -684,6 +684,20 @@ int main() {
   TestOneInstruction(I(14, 1, 3, 0xf00fu), 3, 0x89abcdefu, 0, 0x89ab3de0u); // xori
   TestOneInstruction(I(15, 0, 3, 0x8765u), 3, 0, 0, 0x87650000u);           // lui
 
+  // These five CACHE hints are explicit no-ops in the pinned interpreter.
+  TestOneInstruction(I(47, 1, 8, 0x0040u), 0, 0x08800000u, 0, 0);
+  TestOneInstruction(I(47, 1, 24, 0x0040u), 0, 0x08800000u, 0, 0);
+  TestOneInstruction(I(47, 1, 25, 0x0040u), 0, 0x08800000u, 0, 0);
+  TestOneInstruction(I(47, 1, 27, 0x0040u), 0, 0x08800000u, 0, 0);
+  TestOneInstruction(I(47, 1, 30, 0x0040u), 0, 0x08800000u, 0, 0);
+  assert(Wii::Jit::IsSupportedInstruction(I(47, 1, 8, 0x0040u)));
+  assert(Wii::Jit::IsSupportedInstruction(I(47, 1, 24, 0x0040u)));
+  assert(Wii::Jit::IsSupportedInstruction(I(47, 1, 25, 0x0040u)));
+  assert(Wii::Jit::IsSupportedInstruction(I(47, 1, 27, 0x0040u)));
+  assert(Wii::Jit::IsSupportedInstruction(I(47, 1, 30, 0x0040u)));
+  assert(!Wii::Jit::IsSupportedInstruction(I(47, 1, 0, 0x0040u)));
+  assert(!Wii::Jit::IsSupportedInstruction(I(47, 1, 31, 0x0040u)));
+
   // SYNC is a zero-output instruction in this interpreter; its cycle and PC
   // are still committed by the JIT block epilogue.
   TestOneInstruction(R(0, 0, 0, 0, 15), 0, 0x12345678u, 0x87654321u, 0u);

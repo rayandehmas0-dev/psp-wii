@@ -306,6 +306,31 @@ def main() -> int:
 """
     text = replace_handler(text, "void Int_Vcrs(MIPSOpcode op)",
         "\n\tvoid Int_Vdet", vcrs_replacement, "Wii::VectorArithmetic<2>(d, left, right, 3)")
+    # VDET batches only the two independent products.
+    text = vfpu.read_text(encoding="utf-8")
+    vdet_replacement = """void Int_Vdet(MIPSOpcode op) {
+        alignas(8) float s[4], t[4];
+        alignas(8) float d[4] = {};
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        VectorSize sz = GetVecSize(op);
+        if (sz != V_Pair)
+            _dbg_assert_msg_(CPU,0,"Trying to interpret instruction that can't be interpreted");
+        ReadVector(s, sz, vs);
+        ApplySwizzleS(s, sz);
+        ReadVector(t, sz, vt);
+        d[0] = Wii::VectorDeterminant(s, t);
+        ApplyPrefixD(d, sz);
+        WriteVector(d, V_Single, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "void Int_Vdet(MIPSOpcode op)",
+        "\\n\\tvoid Int_Vcmov", vdet_replacement, "Wii::VectorDeterminant(s, t)")
+    vfpu.write_text(text, encoding="utf-8")
+
     vfpu.write_text(text, encoding="utf-8")
 
     # Install the host-side differential test into the pinned source tree,
@@ -344,6 +369,17 @@ def main() -> int:
     else:
         shutil.copyfile(butterfly_test_origin, butterfly_test_destination)
         print("Installed VBFY differential regression test")
+
+    determinant_test_origin = repo_root / "Wii/tests/TestVectorDeterminant.py"
+    determinant_test_destination = source / "Wii/tests/TestVectorDeterminant.py"
+    if not determinant_test_origin.is_file():
+        raise SystemExit(f"Missing VDET differential test: {determinant_test_origin}")
+    if determinant_test_destination.exists():
+        if determinant_test_destination.read_bytes() != determinant_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {determinant_test_destination}")
+    else:
+        shutil.copyfile(determinant_test_origin, determinant_test_destination)
+        print("Installed VDET determinant differential test")
 
     matrix_multiply_test_origin = repo_root / "Wii/tests/TestVectorMatrixMultiply.py"
     matrix_multiply_test_destination = source / "Wii/tests/TestVectorMatrixMultiply.py"
