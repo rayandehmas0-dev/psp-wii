@@ -173,6 +173,8 @@ jobs:
             TestVectorScale.py
             TestVectorDot.py
             TestVectorButterfly.py
+            TestVectorMatrixScale.py
+            TestVectorCross.py
             TestVFPULanes.py
             TestGXBridge.py
             TestGECommandDispatch.py

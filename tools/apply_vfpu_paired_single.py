@@ -231,6 +231,59 @@ def main() -> int:
         "\n\tvoid Int_Vsrt1", vbfy_replacement, "Wii::VectorButterfly")
     vfpu.write_text(text, encoding="utf-8")
 
+    # VMSCL is a row-wise elementwise multiply; no matrix accumulation is
+    # regrouped, and each row is eligible for the validated VMUL pair path.
+    text = vfpu.read_text(encoding="utf-8")
+    vmscl_replacement = """void Int_Vmscl(MIPSOpcode op) {
+        alignas(8) float d[16];
+        alignas(8) float s[16];
+        alignas(8) float t[1];
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        MatrixSize sz = GetMtxSize(op);
+        const unsigned n = GetMatrixSide(sz);
+        ReadMatrix(s, sz, vs);
+        ReadVector(t, V_Single, vt);
+        alignas(8) float scale[4] = {t[0], t[0], t[0], t[0]};
+        for (unsigned a = 0; a < n; ++a)
+            Wii::VectorArithmetic<2>(&d[a * 4], &s[a * 4], scale, n);
+        WriteMatrix(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "void Int_Vmscl(MIPSOpcode op)",
+        "\\n\\tvoid Int_Vmmov", vmscl_replacement, "Wii::VectorArithmetic<2>(&d[a * 4]")
+    vfpu.write_text(text, encoding="utf-8")
+
+    # VCRS has three independent products and no swizzles; preserve its
+    # existing destination prefix behavior while batching two multiplies.
+    text = vfpu.read_text(encoding="utf-8")
+    vcrs_replacement = """void Int_Vcrs(MIPSOpcode op) {
+        // Half a cross product: only the three products are produced.
+        alignas(8) float s[4], t[4], d[4];
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        VectorSize sz = GetVecSize(op);
+        if (sz != V_Triple)
+            _dbg_assert_msg_(CPU,0,"Trying to interpret instruction that can't be interpreted");
+        ReadVector(s, sz, vs);
+        ReadVector(t, sz, vt);
+        alignas(8) float left[4] = {s[1], s[2], s[0], 0.0f};
+        alignas(8) float right[4] = {t[2], t[0], t[1], 0.0f};
+        Wii::VectorArithmetic<2>(d, left, right, 3);
+        ApplyPrefixD(d, sz);
+        WriteVector(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "void Int_Vcrs(MIPSOpcode op)",
+        "\\n\\tvoid Int_Vdet", vcrs_replacement, "Wii::VectorArithmetic<2>(d, left, right, 3)")
+    vfpu.write_text(text, encoding="utf-8")
+
     # Install the host-side differential test into the pinned source tree,
     # because the CI test loop runs from that tree rather than the overlay repo.
     test_origin = repo_root / "Wii/tests/TestVectorMinMax.py"
@@ -267,6 +320,28 @@ def main() -> int:
     else:
         shutil.copyfile(butterfly_test_origin, butterfly_test_destination)
         print("Installed VBFY differential regression test")
+
+    matrix_scale_test_origin = repo_root / "Wii/tests/TestVectorMatrixScale.py"
+    matrix_scale_test_destination = source / "Wii/tests/TestVectorMatrixScale.py"
+    if not matrix_scale_test_origin.is_file():
+        raise SystemExit(f"Missing VMSCL differential test: {matrix_scale_test_origin}")
+    if matrix_scale_test_destination.exists():
+        if matrix_scale_test_destination.read_bytes() != matrix_scale_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {matrix_scale_test_destination}")
+    else:
+        shutil.copyfile(matrix_scale_test_origin, matrix_scale_test_destination)
+        print("Installed VMSCL matrix-scale differential test")
+
+    cross_test_origin = repo_root / "Wii/tests/TestVectorCross.py"
+    cross_test_destination = source / "Wii/tests/TestVectorCross.py"
+    if not cross_test_origin.is_file():
+        raise SystemExit(f"Missing VCRS differential test: {cross_test_origin}")
+    if cross_test_destination.exists():
+        if cross_test_destination.read_bytes() != cross_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {cross_test_destination}")
+    else:
+        shutil.copyfile(cross_test_origin, cross_test_destination)
+        print("Installed VCRS differential test")
 
     scale_test_origin = repo_root / "Wii/tests/TestVectorScale.py"
     scale_test_destination = source / "Wii/tests/TestVectorScale.py"
