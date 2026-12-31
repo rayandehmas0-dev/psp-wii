@@ -66,22 +66,22 @@ inline void ExecutePairedSingle(unsigned operation, float *destination,
     case 1: WII_PS_BINARY("ps_sub"); break;
     case 2: WII_PS_BINARY("ps_mul"); break;
     case 3: WII_PS_BINARY("ps_div"); break;
-    case 4:
-      __asm__ volatile(
-          "psq_l 0,0(%1),0,0\\n\\t"
-          "psq_l 1,0(%2),0,0\\n\\t"
-          "ps_sub 2,0,1\\n\\t"
-          "ps_sel 0,2,0,1\\n\\t"
-          "psq_st 0,0(%0),0,0"
-          : : "b"(destination), "b"(source), "b"(other)
-          : "fr0", "fr1", "fr2", "memory");
-      break;
-    case 5:
+    case 4:  // VMIN: if (source - other) >= 0 choose other, else source.
       __asm__ volatile(
           "psq_l 0,0(%1),0,0\\n\\t"
           "psq_l 1,0(%2),0,0\\n\\t"
           "ps_sub 2,0,1\\n\\t"
           "ps_sel 0,2,1,0\\n\\t"
+          "psq_st 0,0(%0),0,0"
+          : : "b"(destination), "b"(source), "b"(other)
+          : "fr0", "fr1", "fr2", "memory");
+      break;
+    case 5:  // VMAX: if (source - other) >= 0 choose source, else other.
+      __asm__ volatile(
+          "psq_l 0,0(%1),0,0\\n\\t"
+          "psq_l 1,0(%2),0,0\\n\\t"
+          "ps_sub 2,0,1\\n\\t"
+          "ps_sel 0,2,0,1\\n\\t"
           "psq_st 0,0(%0),0,0"
           : : "b"(destination), "b"(source), "b"(other)
           : "fr0", "fr1", "fr2", "memory");
@@ -96,6 +96,17 @@ inline void ExecutePairedSingle(unsigned operation, float *destination,
 // GQR0 is checked on every call because it is shared console state.
 inline bool PairedSingleArithmeticEnabled(unsigned operation) {
   if (operation >= 6)
+    return false;
+  // HID2[PSE] (bit 2) enables paired-single arithmetic; HID2[LSQE]
+  // (bit 0) enables paired-single quantized loads/stores. Do not toggle either
+  // bit here: changing PSE requires instruction-cache synchronization.
+  static int pairedSingleMode = 0;
+  if (pairedSingleMode == 0) {
+    unsigned hid2;
+    __asm__ volatile("mfspr %0,920" : "=r"(hid2));
+    pairedSingleMode = (hid2 & 0xa0000000u) == 0xa0000000u ? 1 : -1;
+  }
+  if (pairedSingleMode < 0)
     return false;
   unsigned gqr0;
   __asm__ volatile("mfspr %0,912" : "=r"(gqr0));
