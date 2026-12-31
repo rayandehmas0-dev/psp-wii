@@ -15,6 +15,7 @@ assert helper_start >= 0 and helper_end > helper_start
 helper = memory[helper_start:helper_end]
 assert "addressSpace.pagesReady" in helper
 assert "addressSpace.pages[logical>>20]" in helper
+assert "#if !defined(WII_REFERENCE_ADDRESS_TRANSLATION)" in helper
 assert "addressSpace.Contiguous(address,bytes)" in helper
 
 function_start = memory.find("inline bool InterpretMemory(")
