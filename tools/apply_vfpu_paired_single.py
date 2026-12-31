@@ -44,32 +44,27 @@ def main() -> int:
     if start < 0:
         start = text.find("void Int_Vminmax(MIPSOpcode op) {")
     end = text.find("\n\t// This doesn't quite pass all the tests", start)
-    replacement = """\tvoid Int_Vminmax(MIPSOpcode op) {
-\t\tint vt = _VT;
-\t\tint vs = _VS;
-\t\tint vd = _VD;
-\t\tint cond = op & 15;
-\t\tVectorSize sz = GetVecSize(op);
-\t\tint numElements = GetNumVectorElements(sz);
-\t\tfloat s[4], t[4], d[4];
-\t\tReadVector(s, sz, vs);
-\t\tApplySwizzleS(s, sz);
-\t\tReadVector(t, sz, vt);
-\t\tApplySwizzleT(t, sz);
-\t\tswitch ((op >> 23) & 3) {
-\t\tcase 2: Wii::VectorMinMax<0>(d, s, t, numElements); break; // vmin
-\t\tcase 3: Wii::VectorMinMax<1>(d, s, t, numElements); break; // vmax
-\t\tdefault:
-\t\t\t_dbg_assert_msg_(CPU,0,"unknown min/max op %d", cond);
-\t\t\tPC += 4;
-\t\t\tEatPrefixes();
-\t\t\treturn;
-\t\t}
-\t\tApplyPrefixD(d, sz);
-\t\tWriteVector(d, sz, vd);
-\t\tPC += 4;
-\t\tEatPrefixes();
-\t}
+    replacement = """void Int_VScl(MIPSOpcode op)
+    {
+        float s[4];
+        float d[4];
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        VectorSize sz = GetVecSize(op);
+        ReadVector(s, sz, vs);
+        ApplySwizzleS(s, sz);
+        float scale = V(vt);
+        if (currentMIPS->vfpuCtrl[VFPU_CTRL_TPREFIX] != 0xE4)
+            ApplySwizzleT(&scale, V_Single);
+        const unsigned count = GetNumVectorElements(sz);
+        const float t[4] = {scale, scale, scale, scale};
+        Wii::VectorArithmetic<2>(d, s, t, count);
+        ApplyPrefixD(d, sz);
+        WriteVector(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
 """
     if start < 0 or end < 0:
         if "Wii::VectorMinMax<0>" not in text or "Wii::VectorMinMax<1>" not in text:
