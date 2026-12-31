@@ -254,7 +254,7 @@ def main() -> int:
     }
 """
     text = replace_handler(text, "void Int_Vmscl(MIPSOpcode op)",
-        "\\n\\tvoid Int_Vmmov", vmscl_replacement, "Wii::VectorArithmetic<2>(&d[a * 4]")
+        "\n\tvoid Int_Vmmov", vmscl_replacement, "Wii::VectorArithmetic<2>(&d[a * 4]")
     vfpu.write_text(text, encoding="utf-8")
 
     # VCRS has three independent products and no swizzles; preserve its
@@ -281,7 +281,7 @@ def main() -> int:
     }
 """
     text = replace_handler(text, "void Int_Vcrs(MIPSOpcode op)",
-        "\\n\\tvoid Int_Vdet", vcrs_replacement, "Wii::VectorArithmetic<2>(d, left, right, 3)")
+        "\n\tvoid Int_Vdet", vcrs_replacement, "Wii::VectorArithmetic<2>(d, left, right, 3)")
     vfpu.write_text(text, encoding="utf-8")
 
     # Install the host-side differential test into the pinned source tree,
