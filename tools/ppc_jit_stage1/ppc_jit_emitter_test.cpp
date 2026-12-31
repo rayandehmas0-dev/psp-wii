@@ -342,7 +342,7 @@ void TestHiLoInstruction(uint32_t guestInstruction, uint32_t source1,
   state.hi = initialHi;
   state.downcount = 100;
   const uint32_t guestPC = 0x08804000u;
-  uint32_t code[32] = {};
+  uint32_t code[Wii::Jit::kMaxEmittedWords] = {};
   const EmitResult result = Wii::Jit::EmitStraightLine(
       &guestInstruction, 1, guestPC,
       int32_t(offsetof(TestMIPSStateLayout, pc)),
