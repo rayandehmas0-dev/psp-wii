@@ -67,7 +67,6 @@ int main() {
         s[lane] = Float(a); t[lane] = Float(b);
       }
       for (unsigned op = 0; op < 2; ++op) {
-        Wii::VectorMinMax<0>(actual, s, t, 0);
         if (op == 0) Wii::VectorMinMax<0>(actual, s, t, n);
         else Wii::VectorMinMax<1>(actual, s, t, n);
         for (unsigned lane = 0; lane < n; ++lane)

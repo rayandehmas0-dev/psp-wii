@@ -81,6 +81,21 @@ def main() -> int:
     else:
         print("Guarded paired-single VMIN/VMAX already installed")
 
+    # Install the host-side differential test into the pinned source tree,
+    # because the CI test loop runs from that tree rather than the overlay repo.
+    test_origin = repo_root / "Wii/tests/TestVectorMinMax.py"
+    test_destination = source / "Wii/tests/TestVectorMinMax.py"
+    if not test_origin.is_file():
+        raise SystemExit(f"Missing VMIN/VMAX regression test: {test_origin}")
+    test_destination.parent.mkdir(parents=True, exist_ok=True)
+    test_data = test_origin.read_bytes()
+    if test_destination.exists():
+        if test_destination.read_bytes() != test_data:
+            raise SystemExit(f"Refusing to overwrite different test file: {test_destination}")
+    else:
+        shutil.copyfile(test_origin, test_destination)
+        print("Installed VMIN/VMAX differential regression test")
+
     cmake = source / "Wii/Build.cmake"
     text = cmake.read_text(encoding="utf-8")
     old_option = 'option(WII_PAIRED_SINGLE "Experimental paired-single VFPU arithmetic" OFF)'
