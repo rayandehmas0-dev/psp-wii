@@ -16,6 +16,30 @@ def main() -> int:
     if helper not in text:
         raise SystemExit("InterpreterMemoryPointer helper is missing; refusing to patch")
 
+    # The reference-translation build option must remain an actual fallback.
+    helper_start = text.find(helper)
+    helper_end = text.find("// Keep uncommon unaligned word merging", helper_start)
+    if helper_start < 0 or helper_end < 0:
+        raise SystemExit("Could not isolate the Wii interpreter memory pointer helper")
+    helper_body = text[helper_start:helper_end]
+    if "#if !defined(WII_REFERENCE_ADDRESS_TRANSLATION)" not in helper_body:
+        page_open = "  if(addressSpace.pagesReady) {"
+        page_close = "  }\n  return addressSpace.Contiguous(address,bytes);"
+        if helper_body.count(page_open) != 1 or helper_body.count(page_close) != 1:
+            raise SystemExit("Unexpected page-translation helper layout; refusing patch")
+        helper_body = helper_body.replace(
+            page_open,
+            "#if !defined(WII_REFERENCE_ADDRESS_TRANSLATION)\n" + page_open,
+            1,
+        )
+        helper_body = helper_body.replace(
+            page_close,
+            "  }\n#endif\n  return addressSpace.Contiguous(address,bytes);",
+            1,
+        )
+        text = text[:helper_start] + helper_body + text[helper_end:]
+        print("Kept WII_REFERENCE_ADDRESS_TRANSLATION as a true reference-mode switch")
+
     old = "uint8_t *p=addressSpace.Contiguous(merge?address&~3u:address,bytes);"
     new = "uint8_t *p=InterpreterMemoryPointer(merge?address&~3u:address,bytes);"
 
