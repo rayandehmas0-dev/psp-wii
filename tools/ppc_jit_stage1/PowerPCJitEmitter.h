@@ -23,7 +23,7 @@ struct EmitResult {
   uint32_t nextPC;
 };
 
-static constexpr size_t kMaxBlockInstructions = 32;
+static constexpr size_t kMaxBlockInstructions = 64;
 static constexpr size_t kMinJitBlockInstructions = 3;
 // Fixed guest-state offsets verified against MIPSState in the runtime.
 static constexpr int32_t kMIPSStateLoOffset = 968;

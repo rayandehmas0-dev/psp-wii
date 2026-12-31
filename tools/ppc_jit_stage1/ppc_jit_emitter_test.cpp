@@ -130,6 +130,17 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
       case 8:  // subfic
         host[rt] = uint32_t(simm) - host[ra];
         break;
+      case 10:  // cmplwi (CR0, unsigned compare-immediate)
+      case 11: {  // cmpwi (CR0, signed compare-immediate)
+        const uint32_t rhs = primary == 11 ? uint32_t(simm) : uimm;
+        const bool less = primary == 11
+            ? int32_t(host[ra]) < simm
+            : host[ra] < uimm;
+        const bool equal = host[ra] == rhs;
+        const uint32_t cr0 = less ? 8u : (equal ? 2u : 4u);
+        conditionRegister = cr0 << 28;
+        break;
+      }
       case 16: {  // bc, restricted to emitter's internal BO=12 branches.
         const unsigned bo = (instruction >> 21) & 31;
         const unsigned bi = (instruction >> 16) & 31;
@@ -533,6 +544,26 @@ int main() {
   // variable-shift counts with high bits set.
   TestOneInstruction(I(8, 1, 3, 1), 3, 0x7fffffffu, 0, 0x80000000u);        // addi wrap
   TestOneInstruction(I(9, 1, 3, 0xffffu), 3, 0x80000000u, 0, 0x7fffffffu);  // addiu
+  // SLTI/SLTIU now use one native PowerPC compare-immediate instruction.
+  // Assert the actual opcodes as well as the end-to-end guest semantics.
+  {
+    const uint32_t slti = I(10, 1, 3, 0xfffeu);
+    result = Wii::Jit::EmitStraightLine(
+        &slti, 1, startPC,
+        int32_t(offsetof(TestMIPSStateLayout, pc)),
+        int32_t(offsetof(TestMIPSStateLayout, downcount)),
+        code, sizeof(code) / sizeof(code[0]));
+    assert(result.status == EmitStatus::Ok);
+    assert((code[1] >> 26) == 11u);  // cmpwi
+    const uint32_t sltiu = I(11, 1, 3, 0x8000u);
+    result = Wii::Jit::EmitStraightLine(
+        &sltiu, 1, startPC,
+        int32_t(offsetof(TestMIPSStateLayout, pc)),
+        int32_t(offsetof(TestMIPSStateLayout, downcount)),
+        code, sizeof(code) / sizeof(code[0]));
+    assert(result.status == EmitStatus::Ok);
+    assert((code[1] >> 26) == 10u);  // cmplwi
+  }
   TestOneInstruction(I(10, 1, 3, 0xfffeu), 3, 0xfffffffdu, 0, 1u);          // slti
   // This Wii interpreter zero-extends SLTIU's immediate. Exercise both
   // sides of the 16-bit boundary so accidental sign extension is detected.

@@ -6,9 +6,9 @@ The Wii build installs a bounded JIT runtime and inserts it into the real
 `MIPSInterpret_RunUntil()` loop in `Core/MIPS/MIPSTables.cpp`. Generated
 Broadway code is called with the current `MIPSState *` in EABI register r3.
 
-The runtime executes straight-line blocks of 3–32 instructions; fetches live,
+The runtime executes straight-line blocks of 3–64 instructions; fetches live,
 valid guest words; and uses a fixed 64-slot, 32-byte-aligned executable cache.
-Every cached source word is compared with live guest memory before execution,
+The 64 fixed code slots now reserve 1,824 bytes each (about 114 KiB total), trading a small bounded cache increase for fewer interpreter/JIT dispatches on longer eligible spans. Every cached source word is compared with live guest memory before execution,
 covering self-modifying code and DMA writes even where no explicit invalidation
 callback exists. Code publication synchronizes the data and instruction caches.
 
@@ -54,7 +54,7 @@ measured performance.
 
 ## Remaining work
 
-This stage accelerates eligible integer-only spans. Loads/stores, branches and
+This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores, branches and
 VFPU instructions remain interpreted. Further CPU gains require verified
 memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
 and performance are separate GE-to-GX tasks; the CPU JIT does not itself

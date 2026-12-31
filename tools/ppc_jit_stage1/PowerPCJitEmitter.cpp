@@ -129,15 +129,11 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 
   if (primary == 10 || primary == 11) {  // slti/sltiu
     LoadGuestRegister(words, count, rs, 4);
-    // The PSP interpreter sign-extends the immediate for both instructions.
-    if (primary == 10) {
-      Append(words, count, DForm(14, 5, 0, simm));  // addi r5,r0,simm
-    } else {
-      // Match this Wii interpreter's SLTIU implementation: it compares
-      // against a zero-extended 16-bit immediate (not sign-extended).
-      Append(words, count, DForm(24, 0, 5, int32_t(uimm)));  // ori r5,r0,uimm
-    }
-    Append(words, count, XFormCompare(4, 5, primary == 10 ? 0 : 32));
+    // cmpi and cmpli set CR0 directly, avoiding materializing an immediate
+    // in a second host register. Preserve this interpreter's distinct rules:
+    // SLTI sign-extends; SLTIU compares against a zero-extended 16-bit value.
+    Append(words, count, DForm(primary == 10 ? 11 : 10, 0, 4,
+                               primary == 10 ? simm : int32_t(uimm)));
     Append(words, count, XFormMFCR(6));
     Append(words, count, Rlwinm(6, 6, 1, 31, 31));  // extract CR0.LT
     StoreGuestRegister(words, count, rt, 6);
@@ -386,7 +382,7 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
       statePCOffset == stateDowncountOffset || (guestPC & 3u) != 0)
     return result;
 
-  // Fixed-size stack staging is bounded at 928 bytes and avoids heap activity
+  // Fixed-size stack staging is bounded at 1824 bytes and avoids heap activity
   // during block compilation. No output is published until all checks pass.
   uint32_t staged[kMaxEmittedWords];
   size_t words = 0;
