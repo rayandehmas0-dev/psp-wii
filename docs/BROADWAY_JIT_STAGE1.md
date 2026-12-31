@@ -30,6 +30,7 @@ Supported operations:
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
 - `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
+- VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, `vmax`, `vscl`, `vdot`, and `vhdp` use guarded paired-single arithmetic where applicable, with scalar fallback and original ordered accumulation for dot products. This is a partial VFPU fast path, not full VFPU coverage.
 - `madd`, `maddu`, `msub`, `msubu` (native PPC 64-bit HI/LO accumulation using multiply-high/low and XER carry/borrow chains)
 - `div`, `divu` (native PPC divide and remainder reconstruction, with guarded interpreter-compatible divide-by-zero/overflow outcomes)
 - `movz`, `movn` (conditional move using CR0 and a local PPC branch)

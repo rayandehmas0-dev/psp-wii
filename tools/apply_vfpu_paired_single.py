@@ -6,6 +6,37 @@ import shutil
 import sys
 
 
+def replace_handler(text: str, start_token: str, end_token: str,
+                    replacement: str, completion_marker: str) -> str:
+    start = text.find(start_token)
+    if start < 0:
+        raise SystemExit(f"Could not find handler start: {start_token}")
+    end = text.find(end_token, start + len(start_token))
+    if end < 0:
+        raise SystemExit(f"Could not find handler end: {end_token}")
+    current = text[start:end]
+    if completion_marker in current:
+        return text
+    return text[:start] + replacement + text[end:]
+
+
+def align_handler_locals(text: str, start_token: str, end_token: str,
+                         replacements: tuple[tuple[str, str], ...]) -> str:
+    start = text.find(start_token)
+    if start < 0:
+        raise SystemExit(f"Could not find handler start for alignment: {start_token}")
+    end = text.find(end_token, start + len(start_token))
+    if end < 0:
+        raise SystemExit(f"Could not find handler end for alignment: {end_token}")
+    region = text[start:end]
+    for old, new in replacements:
+        if old in region:
+            region = region.replace(old, new, 1)
+        elif new not in region:
+            raise SystemExit(f"Unexpected local declaration in {start_token}: {old}")
+    return text[:start] + region + text[end:]
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("usage: apply_vfpu_paired_single.py UPSTREAM_SOURCE_DIR")
@@ -51,7 +82,7 @@ def main() -> int:
         int cond = op & 15;
         VectorSize sz = GetVecSize(op);
         int numElements = GetNumVectorElements(sz);
-        float s[4], t[4], d[4];
+        alignas(8) float s[4], t[4], d[4];
         ReadVector(s, sz, vs);
         ApplySwizzleS(s, sz);
         ReadVector(t, sz, vt);
@@ -89,8 +120,8 @@ def main() -> int:
         vscl_start = text.find("void Int_VScl(MIPSOpcode op) {")
     vscl_end = text.find("\n\tvoid Int_Vrnds", vscl_start)
     vscl_replacement = """void Int_VScl(MIPSOpcode op) {
-        float s[4];
-        float d[4];
+        alignas(8) float s[4];
+        alignas(8) float d[4];
         int vd = _VD;
         int vs = _VS;
         int vt = _VT;
@@ -101,7 +132,7 @@ def main() -> int:
         if (currentMIPS->vfpuCtrl[VFPU_CTRL_TPREFIX] != 0xE4)
             ApplySwizzleT(&scale, V_Single);
         const unsigned count = GetNumVectorElements(sz);
-        const float t[4] = {scale, scale, scale, scale};
+        alignas(8) const float t[4] = {scale, scale, scale, scale};
         Wii::VectorArithmetic<2>(d, s, t, count);
         ApplyPrefixD(d, sz);
         WriteVector(d, sz, vd);
@@ -119,6 +150,64 @@ def main() -> int:
     else:
         print("Guarded paired-single VSCL already installed")
 
+    # Paired-single quantized loads/stores require predictable aligned scratch.
+    text = vfpu.read_text(encoding="utf-8")
+    text = align_handler_locals(text, "void Int_VecDo3(MIPSOpcode op)",
+        "\n\tvoid Int_CrossQuat", (
+            ("float s[4];", "alignas(8) float s[4];"),
+            ("float t[4];", "alignas(8) float t[4];"),
+            ("float d[4];", "alignas(8) float d[4];"),
+        ))
+    vfpu.write_text(text, encoding="utf-8")
+
+    # Accelerate the multiply terms of VDOT and VHDP while preserving the
+    # original ordered scalar accumulation and all prefix/writeback handling.
+    text = vfpu.read_text(encoding="utf-8")
+    dot_replacement = """\tvoid Int_VDot(MIPSOpcode op) {
+        alignas(8) float s[4], t[4];
+        float d;
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        VectorSize sz = GetVecSize(op);
+        ReadVector(s, sz, vs);
+        ApplySwizzleS(s, sz);
+        ReadVector(t, sz, vt);
+        ApplySwizzleT(t, sz);
+        const unsigned n = GetNumVectorElements(sz);
+        d = Wii::VectorDotProduct(s, t, n);
+        ApplyPrefixD(&d, V_Single);
+        WriteVector(&d, V_Single, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "\tvoid Int_VDot(MIPSOpcode op)",
+        "\n\tvoid Int_VHdp", dot_replacement, "Wii::VectorDotProduct")
+    hdp_replacement = """\tvoid Int_VHdp(MIPSOpcode op) {
+        alignas(8) float s[4], t[4];
+        float d;
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        VectorSize sz = GetVecSize(op);
+        ReadVector(s, sz, vs);
+        ApplySwizzleS(s, sz);
+        ReadVector(t, sz, vt);
+        ApplySwizzleT(t, sz);
+        const unsigned n = GetNumVectorElements(sz);
+        d = Wii::VectorHorizontalDotProduct(s, t, n);
+        d = my_isnan(d) ? fabsf(d) : d;
+        ApplyPrefixD(&d, V_Single);
+        WriteVector(&d, V_Single, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "\tvoid Int_VHdp(MIPSOpcode op)",
+        "\n\tvoid Int_Vbfy", hdp_replacement, "Wii::VectorHorizontalDotProduct")
+    vfpu.write_text(text, encoding="utf-8")
+
     # Install the host-side differential test into the pinned source tree,
     # because the CI test loop runs from that tree rather than the overlay repo.
     test_origin = repo_root / "Wii/tests/TestVectorMinMax.py"
@@ -133,6 +222,17 @@ def main() -> int:
     else:
         shutil.copyfile(test_origin, test_destination)
         print("Installed VMIN/VMAX differential regression test")
+
+    dot_test_origin = repo_root / "Wii/tests/TestVectorDot.py"
+    dot_test_destination = source / "Wii/tests/TestVectorDot.py"
+    if not dot_test_origin.is_file():
+        raise SystemExit(f"Missing VDOT/VHDP differential test: {dot_test_origin}")
+    if dot_test_destination.exists():
+        if dot_test_destination.read_bytes() != dot_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {dot_test_destination}")
+    else:
+        shutil.copyfile(dot_test_origin, dot_test_destination)
+        print("Installed VDOT/VHDP differential regression test")
 
     scale_test_origin = repo_root / "Wii/tests/TestVectorScale.py"
     scale_test_destination = source / "Wii/tests/TestVectorScale.py"

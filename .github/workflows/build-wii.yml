@@ -171,6 +171,7 @@ jobs:
             TestVectorArithmetic.py
             TestVectorMinMax.py
             TestVectorScale.py
+            TestVectorDot.py
             TestVFPULanes.py
             TestGXBridge.py
             TestGECommandDispatch.py

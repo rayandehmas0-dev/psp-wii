@@ -208,6 +208,33 @@ void VectorArithmetic(float *d,const float *s,const float *t,unsigned n) {
   }
 }
 
+// VDOT uses paired-single multiplication for lane pairs, but retains the
+// interpreter's left-to-right scalar accumulation order.
+inline float VectorDotProduct(const float *s, const float *t, unsigned n) {
+  alignas(8) float products[4] = {};
+  VectorArithmetic<2>(products, s, t, n);
+  float sum = 0.0f;
+  for (unsigned i = 0; i < n; ++i)
+    sum += products[i];
+  return sum;
+}
+
+// VHDP multiplies every lane except the last; its final term is t[n-1].
+// Multiplication stays on the validated VMUL path and addition order matches
+// Int_VHdp exactly. n==0 is guarded even though encoded VFPU sizes are nonzero.
+inline float VectorHorizontalDotProduct(const float *s, const float *t,
+                                        unsigned n) {
+  if (n == 0)
+    return 0.0f;
+  alignas(8) float products[4] = {};
+  if (n > 1)
+    VectorArithmetic<2>(products, s, t, n - 1);
+  float sum = 0.0f;
+  for (unsigned i = 0; i < n; ++i)
+    sum += i == n - 1 ? t[i] : products[i];
+  return sum;
+}
+
 // Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
 // Broadway paired-single compare/select. All IEEE exceptional values use the
 // exact bit-oriented upstream VFPU reference semantics above.
