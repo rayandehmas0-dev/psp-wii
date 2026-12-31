@@ -97,6 +97,16 @@ def main() -> int:
     )
     main_path.write_text(main, encoding="utf-8")
 
+    softgpu_path = source / "GPU/Software/SoftGpu.cpp"
+    softgpu = softgpu_path.read_text(encoding="utf-8")
+    softgpu = replace_once(
+        softgpu,
+        "const auto drawStarted=Wii::PerfTime();",
+        "const auto drawStarted=Wii::PerfCountersEnabled()?Wii::PerfTime():0;",
+        "GE submission timer",
+    )
+    softgpu_path.write_text(softgpu, encoding="utf-8")
+
     print("Gated CPU/GE/presentation timers when overlay and file logging are disabled")
     print("Reduced idle PerfReport hardware-clock polling by 256x; retained two-second memory-pressure checks")
     return 0
