@@ -349,7 +349,13 @@ void TestHiLoInstruction(uint32_t guestInstruction, uint32_t source1,
       int32_t(offsetof(TestMIPSStateLayout, downcount)),
       code, sizeof(code) / sizeof(code[0]));
   assert(result.status == EmitStatus::Ok);
-  assert(ExecuteEmittedPPC(code, result.codeWords, &state));
+  if (!ExecuteEmittedPPC(code, result.codeWords, &state)) {
+    std::fprintf(stderr, "PPC execution failed guest=%08x rs=%08x rt=%08x emitted=%zu words\\n",
+        guestInstruction, source1, source2, result.codeWords);
+    for (size_t i = 0; i < result.codeWords; ++i)
+      std::fprintf(stderr, "  [%02zu] %08x\\n", i, code[i]);
+    assert(false && "generated PPC test interpreter rejected an instruction or branch");
+  }
   if (state.lo != expectedLo || state.hi != expectedHi) {
     std::fprintf(stderr,
         "HI/LO mismatch guest=%08x rs=%08x rt=%08x got LO=%08x HI=%08x expected LO=%08x HI=%08x\\n",
