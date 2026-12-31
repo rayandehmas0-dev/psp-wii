@@ -247,6 +247,22 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
           case 792:  // sraw
             host[ra] = ArithmeticShiftRight(host[rs], host[rb] & 63);
             break;
+          case 75: {  // mulhw
+            const int64_t product = int64_t(int32_t(host[ra])) *
+                int64_t(int32_t(host[rb]));
+            host[rt] = uint32_t(uint64_t(product) >> 32);
+            break;
+          }
+          case 11: {  // mulhwu
+            const uint64_t product = uint64_t(host[ra]) * uint64_t(host[rb]);
+            host[rt] = uint32_t(product >> 32);
+            break;
+          }
+          case 235: {  // mullw
+            const uint64_t product = uint64_t(host[ra]) * uint64_t(host[rb]);
+            host[rt] = uint32_t(product);
+            break;
+          }
           default:
             return false;
         }
