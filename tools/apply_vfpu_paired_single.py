@@ -231,6 +231,30 @@ def main() -> int:
         "\n\tvoid Int_Vsrt1", vbfy_replacement, "Wii::VectorButterfly")
     vfpu.write_text(text, encoding="utf-8")
 
+    # VMMUL batches only the independent products; the interpreter's
+    # left-to-right accumulation order for each matrix element is retained.
+    text = vfpu.read_text(encoding="utf-8")
+    vmmul_replacement = """void Int_Vmmul(MIPSOpcode op) {
+        alignas(8) float s[16];
+        alignas(8) float t[16];
+        alignas(8) float d[16];
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        MatrixSize sz = GetMtxSize(op);
+        const unsigned n = GetMatrixSide(sz);
+        ReadMatrix(s, sz, vs);
+        ReadMatrix(t, sz, vt);
+        Wii::VectorMatrixMultiply(d, s, t, n);
+        WriteMatrix(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "void Int_Vmmul(MIPSOpcode op)",
+        "\\n\\tvoid Int_Vmscl", vmmul_replacement, "Wii::VectorMatrixMultiply(d, s, t, n)")
+    vfpu.write_text(text, encoding="utf-8")
+
     # VMSCL is a row-wise elementwise multiply; no matrix accumulation is
     # regrouped, and each row is eligible for the validated VMUL pair path.
     text = vfpu.read_text(encoding="utf-8")
@@ -320,6 +344,17 @@ def main() -> int:
     else:
         shutil.copyfile(butterfly_test_origin, butterfly_test_destination)
         print("Installed VBFY differential regression test")
+
+    matrix_multiply_test_origin = repo_root / "Wii/tests/TestVectorMatrixMultiply.py"
+    matrix_multiply_test_destination = source / "Wii/tests/TestVectorMatrixMultiply.py"
+    if not matrix_multiply_test_origin.is_file():
+        raise SystemExit(f"Missing VMMUL differential test: {matrix_multiply_test_origin}")
+    if matrix_multiply_test_destination.exists():
+        if matrix_multiply_test_destination.read_bytes() != matrix_multiply_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {matrix_multiply_test_destination}")
+    else:
+        shutil.copyfile(matrix_multiply_test_origin, matrix_multiply_test_destination)
+        print("Installed VMMUL matrix-multiply differential test")
 
     matrix_scale_test_origin = repo_root / "Wii/tests/TestVectorMatrixScale.py"
     matrix_scale_test_destination = source / "Wii/tests/TestVectorMatrixScale.py"

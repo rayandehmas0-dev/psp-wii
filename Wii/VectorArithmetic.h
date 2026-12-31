@@ -269,6 +269,29 @@ inline void VectorButterfly(float *d, const float *s, unsigned n,
   }
 }
 
+// VMMUL: batch independent products for each output element, then accumulate
+// in the exact left-to-right order used by Int_Vmmul. PSP matrices are stored
+// in four-float rows even when the active matrix side is 2 or 3.
+inline void VectorMatrixMultiply(float *d, const float *s, const float *t,
+                                 unsigned n) {
+  alignas(8) float left[4] = {};
+  alignas(8) float right[4] = {};
+  alignas(8) float products[4] = {};
+  for (unsigned row = 0; row < n; ++row) {
+    for (unsigned column = 0; column < n; ++column) {
+      for (unsigned k = 0; k < n; ++k) {
+        left[k] = s[column * 4 + k];
+        right[k] = t[row * 4 + k];
+      }
+      VectorArithmetic<2>(products, left, right, n);
+      float sum = 0.0f;
+      for (unsigned k = 0; k < n; ++k)
+        sum += products[k];
+      d[row * 4 + column] = sum;
+    }
+  }
+}
+
 // Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
 // Broadway paired-single compare/select. All IEEE exceptional values use the
 // exact bit-oriented upstream VFPU reference semantics above.

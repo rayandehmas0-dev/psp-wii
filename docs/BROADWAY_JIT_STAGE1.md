@@ -17,7 +17,7 @@ instructions, unaccelerated VFPU commands, unsupported opcodes, debug builds
 and full instruction tracing remain on the interpreter path. The VFPU still
 uses interpreter dispatch, but selected arithmetic handlers now call guarded
 Broadway paired-single helpers for VADD/VSUB/VMUL/VDIV/VMIN/VMAX/VSCL and the
-multiply terms of VDOT/VHDP/VCRS/VMSCL. The scalar fallback remains authoritative. Signed
+multiply terms of VDOT/VHDP/VCRS/VMSCL/VMMUL. The scalar fallback remains authoritative. Signed
 and unsigned DIV/DIVU are translated with explicit zero-divisor and signed-
 overflow paths that match the Wii interpreter's HI/LO results. The block budget respects downcount, CoreTiming deadlines,
 the 4096-instruction stop-poll boundary and stop requests. The interpreter
@@ -35,7 +35,7 @@ Supported operations:
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
 - `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
-- VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, `vmax`, `vscl`, `vmscl`, `vbfy`, `vcrs`, `vdot`, and `vhdp` use guarded paired-single arithmetic where applicable, with scalar fallback and original ordered accumulation for dot products. This is a partial VFPU fast path, not full VFPU coverage.
+- VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, `vmax`, `vscl`, `vmscl`, `vmmul`, `vbfy`, `vcrs`, `vdot`, and `vhdp` use guarded paired-single arithmetic where applicable, with scalar fallback and original ordered accumulation for dot products. This is a partial VFPU fast path, not full VFPU coverage.
 - `madd`, `maddu`, `msub`, `msubu` (native PPC 64-bit HI/LO accumulation using multiply-high/low and XER carry/borrow chains)
 - `div`, `divu` (native PPC divide and remainder reconstruction, with guarded interpreter-compatible divide-by-zero/overflow outcomes)
 - `movz`, `movn` (conditional move using CR0 and a local PPC branch)
