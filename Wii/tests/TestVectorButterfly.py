@@ -43,7 +43,8 @@ int main() {
     0xff800000u,0x7fc12345u,0xffc54321u,0x3f800000u,0xbf800000u};
   unsigned checked=0;
   for(unsigned trial=0;trial<20000;++trial) {
-    for(unsigned n: {2u,4u}) {
+    for(unsigned sizeIndex=0;sizeIndex<2;++sizeIndex) {
+      const unsigned n=sizeIndex==0?2u:4u;
       for(unsigned mode=0;mode<(n==4?2u:1u);++mode) {
         alignas(8) float s[4],actual[4],expected[4];
         for(unsigned i=0;i<4;++i) {

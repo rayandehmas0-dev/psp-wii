@@ -211,7 +211,7 @@ def main() -> int:
     # VBFY has independent add/sub lanes, so it can use the validated
     # paired-single helpers without regrouping a reduction or changing order.
     text = vfpu.read_text(encoding="utf-8")
-    vbfy_replacement = """\\tvoid Int_Vbfy(MIPSOpcode op) {
+    vbfy_replacement = """void Int_Vbfy(MIPSOpcode op) {
         alignas(8) float s[4];
         alignas(8) float d[4];
         int vd = _VD;
@@ -227,8 +227,8 @@ def main() -> int:
         EatPrefixes();
     }
 """
-    text = replace_handler(text, "\\tvoid Int_Vbfy(MIPSOpcode op)",
-        "\\n\\tvoid Int_Vsrt1", vbfy_replacement, "Wii::VectorButterfly")
+    text = replace_handler(text, "void Int_Vbfy(MIPSOpcode op)",
+        "\n\tvoid Int_Vsrt1", vbfy_replacement, "Wii::VectorButterfly")
     vfpu.write_text(text, encoding="utf-8")
 
     # Install the host-side differential test into the pinned source tree,
