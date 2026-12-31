@@ -329,6 +329,46 @@ def main() -> int:
 """
     text = replace_handler(text, "void Int_Vdet(MIPSOpcode op)",
         "\n\tvoid Int_Vfad", vdet_replacement, "Wii::VectorDeterminant(s, t)")
+    # VTFM2/3/4 batches independent row products while preserving the
+    # upstream ordinary/homogeneous accumulation rules and matrix stride.
+    text = vfpu.read_text(encoding="utf-8")
+    vtfm_replacement = """void Int_Vtfm(MIPSOpcode op) {
+        int vd = _VD;
+        int vs = _VS;
+        int vt = _VT;
+        int ins = (op >> 23) & 7;
+        VectorSize sz = GetVecSize(op);
+        MatrixSize msz = GetMtxSize(op);
+        int n = GetNumVectorElements(sz);
+        bool homogenous = false;
+        if (n == ins) {
+            n++;
+            sz = (VectorSize)((int)(sz) + 1);
+            msz = (MatrixSize)((int)(msz) + 1);
+            homogenous = true;
+        }
+        alignas(8) float s[16];
+        alignas(8) float t[4];
+        alignas(8) float d[4];
+        ReadMatrix(s, msz, vs);
+        ReadVector(t, sz, vt);
+        if (homogenous || n == ins + 1) {
+            Wii::VectorMatrixTransform(d, s, t, unsigned(n), homogenous);
+        } else {
+            Reporting::ReportMessage("Trying to interpret instruction that can't be interpreted (BADVTFM)");
+            _dbg_assert_msg_(CPU,0,"Trying to interpret instruction that can't be interpreted (BADVTFM)");
+            for (int i = 0; i < n; i++)
+                d[i] = 0.0f;
+        }
+        WriteVector(d, sz, vd);
+        PC += 4;
+        EatPrefixes();
+    }
+"""
+    text = replace_handler(text, "void Int_Vtfm(MIPSOpcode op)",
+        "\\n\\tvoid Int_SV", vtfm_replacement, "Wii::VectorMatrixTransform(d, s, t")
+    vfpu.write_text(text, encoding="utf-8")
+
     vfpu.write_text(text, encoding="utf-8")
 
     # Install the host-side differential test into the pinned source tree,
@@ -367,6 +407,17 @@ def main() -> int:
     else:
         shutil.copyfile(butterfly_test_origin, butterfly_test_destination)
         print("Installed VBFY differential regression test")
+
+    transform_test_origin = repo_root / "Wii/tests/TestVectorTransform.py"
+    transform_test_destination = source / "Wii/tests/TestVectorTransform.py"
+    if not transform_test_origin.is_file():
+        raise SystemExit(f"Missing VTFM differential test: {transform_test_origin}")
+    if transform_test_destination.exists():
+        if transform_test_destination.read_bytes() != transform_test_origin.read_bytes():
+            raise SystemExit(f"Refusing to overwrite different test file: {transform_test_destination}")
+    else:
+        shutil.copyfile(transform_test_origin, transform_test_destination)
+        print("Installed VTFM matrix-transform differential test")
 
     determinant_test_origin = repo_root / "Wii/tests/TestVectorDeterminant.py"
     determinant_test_destination = source / "Wii/tests/TestVectorDeterminant.py"

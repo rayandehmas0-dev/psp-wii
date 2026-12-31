@@ -302,6 +302,41 @@ inline float VectorDeterminant(const float *s, const float *t) {
   return products[0] - products[1];
 }
 
+// VTFM2/3/4 computes one matrix-row/vector dot product per output lane.
+// The ordinary form starts with the first product (not +0), while the
+// homogeneous form starts at +0 and adds the final matrix column unscaled.
+// This preserves the pinned interpreter's distinct IEEE accumulation paths.
+inline void VectorMatrixTransform(float *d, const float *matrix,
+                                  const float *vector, unsigned n,
+                                  bool homogeneous) {
+  if (!d || !matrix || !vector || n == 0 || n > 4)
+    return;
+  alignas(8) float left[4] = {};
+  alignas(8) float right[4] = {};
+  alignas(8) float products[4] = {};
+  const unsigned productCount = n - (homogeneous ? 1u : 0u);
+  for (unsigned row = 0; row < n; ++row) {
+    for (unsigned k = 0; k < productCount; ++k) {
+      left[k] = matrix[row * 4 + k];
+      right[k] = vector[k];
+    }
+    if (productCount != 0)
+      VectorArithmetic<2>(products, left, right, productCount);
+    if (homogeneous) {
+      float sum = 0.0f;
+      for (unsigned k = 0; k < productCount; ++k)
+        sum += products[k];
+      sum += matrix[row * 4 + n - 1];
+      d[row] = sum;
+    } else {
+      float sum = products[0];
+      for (unsigned k = 1; k < productCount; ++k)
+        sum += products[k];
+      d[row] = sum;
+    }
+  }
+}
+
 // Operation 0 is VMIN; operation 1 is VMAX. Only normal finite pairs reach
 // Broadway paired-single compare/select. All IEEE exceptional values use the
 // exact bit-oriented upstream VFPU reference semantics above.

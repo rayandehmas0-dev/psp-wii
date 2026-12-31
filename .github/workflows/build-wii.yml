@@ -173,6 +173,7 @@ jobs:
             TestVectorScale.py
             TestVectorDot.py
             TestVectorDeterminant.py
+            TestVectorTransform.py
             TestVectorButterfly.py
             TestVectorMatrixMultiply.py
             TestVectorMatrixScale.py
