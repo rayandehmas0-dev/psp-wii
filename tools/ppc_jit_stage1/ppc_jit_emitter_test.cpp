@@ -529,7 +529,7 @@ int main() {
   assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
-  // A full block of the 25-word signed DIV path remains inside the
+  // A full block of the 26-word signed DIV path remains inside the
   // enlarged but bounded executable cache slot.
   for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
     maximumBlock[i] = R(1, 2, 0, 0, 26);
@@ -540,7 +540,7 @@ int main() {
       maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
   assert(result.status == EmitStatus::Ok);
   assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
-  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 25 + 7);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 26 + 7);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
   // No generated store may modify the architecturally constant MIPS r0.

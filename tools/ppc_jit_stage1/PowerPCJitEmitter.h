@@ -28,7 +28,7 @@ static constexpr size_t kMinJitBlockInstructions = 3;
 // Fixed guest-state offsets verified against MIPSState in the runtime.
 static constexpr int32_t kMIPSStateLoOffset = 968;
 static constexpr int32_t kMIPSStateHiOffset = 972;
-// Signed DIV emits at most 25 PPC words including all guarded edge paths.
+// Signed DIV emits at most 26 PPC words including all guarded edge paths.
 // Reserve 26 words per guest instruction plus the fixed block epilogue.
 static constexpr size_t kMaxWordsPerInstruction = 26;
 static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * kMaxWordsPerInstruction + 8;
