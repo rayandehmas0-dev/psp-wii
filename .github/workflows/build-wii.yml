@@ -112,6 +112,7 @@ jobs:
             TestSpriteMemo.py
             TestVertexMemoryRetry.py
             TestMemoryArena.py
+            TestPerformanceCSO.py
             TestPerformancePixels.py
             TestClipperFastPath.py
             TestDrawVertexMemo.py
