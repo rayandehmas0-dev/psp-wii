@@ -13,6 +13,14 @@
 - The Broadway emitter uses a fixed 672-byte stack staging buffer during
   compilation and performs no heap allocation. The runtime code cache is a
   fixed 51.2 KiB executable buffer plus bounded metadata; it never grows.
+- Ordinary aligned PSP byte/halfword/word loads and stores now consult the
+  existing 1 MiB Wii page table directly, avoiding a duplicate span check on
+  every mapped access. Unaligned merges use an aligned base; partial pages,
+  scratchpad, unmapped addresses, MMIO, and alignment faults retain the
+  existing bounded fallback/handler path. WII_REFERENCE_ADDRESS_TRANSLATION
+  still disables the direct page-table fast path.
+- CI runs the load/store differential test against the original handler and a
+  focused integration guard for the page-table/reference-mode switch.
 - JIT cache misses no longer zero-fill the full guest-word/output arrays before
   writing them: only initialized instruction and emitted-code ranges are read.
   The emitter's private staging arrays follow the same write-before-read rule.
@@ -38,6 +46,8 @@ The following are not redundant allocations and must not be removed:
 
 This trim does not promise a measured frame-rate increase. The skipped
 half-second sampling is bookkeeping overhead, not the main PSP CPU bottleneck.
-The dominant CPU issue remains that the emulator executes guest MIPS code
-through an interpreter. The Broadway code emitter added in Stage 1 is not yet
-connected to runtime dispatch.
+The dominant CPU limitation remains incomplete JIT coverage: eligible
+straight-line integer blocks execute through Broadway, while memory, branches,
+VFPU, traps, and unsupported instructions still use the interpreter. The
+memory page fast path reduces address-translation work but is not a substitute
+for expanding the JIT with precise exception and delay-slot semantics.
