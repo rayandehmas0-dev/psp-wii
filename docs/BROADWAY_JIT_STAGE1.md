@@ -12,9 +12,14 @@ The 64 fixed code slots now reserve 6,688 bytes each (about 418 KiB total), trad
 covering self-modifying code and DMA writes even where no explicit invalidation
 callback exists. Code publication synchronizes the data and instruction caches.
 
-Branches, delay slots, guest-memory operations, syscalls, traps, coprocessors, VFPU,
-unsupported opcodes, debug builds and full instruction tracing remain on the
-interpreter path. Signed and unsigned DIV/DIVU are now translated with explicit zero-divisor and signed-overflow branches that match the Wii interpreter's HI/LO results. The block budget respects downcount, CoreTiming deadlines,
+Branches, delay slots, guest-memory operations, syscalls, traps, coprocessor
+instructions, unaccelerated VFPU commands, unsupported opcodes, debug builds
+and full instruction tracing remain on the interpreter path. The VFPU still
+uses interpreter dispatch, but selected arithmetic handlers now call guarded
+Broadway paired-single helpers for VADD/VSUB/VMUL/VDIV/VMIN/VMAX/VSCL and the
+multiply terms of VDOT/VHDP. The scalar fallback remains authoritative. Signed
+and unsigned DIV/DIVU are translated with explicit zero-divisor and signed-
+overflow paths that match the Wii interpreter's HI/LO results. The block budget respects downcount, CoreTiming deadlines,
 the 4096-instruction stop-poll boundary and stop requests. The interpreter
 rechecks the CoreTiming deadline immediately after a generated block.
 
@@ -57,7 +62,17 @@ measured performance.
 
 ## Remaining work
 
-This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted; signed/unsigned DIV still use the interpreter to preserve divide-by-zero and overflow semantics. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
+This stage accelerates eligible integer-only spans up to 64 guest instructions,
+including integer multiply/divide and HI/LO operations. Loads/stores and guest
+branches remain interpreted; adding them safely requires memory/MMIO helpers,
+precise exception behavior, and branch-delay-slot-aware block termination.
+Selected VFPU arithmetic is accelerated inside interpreter handlers using
+independently validated paired-single operations and scalar fallback. VDOT and
+VHDP preserve the reference accumulation order; their lane multiplications use
+the VMUL helper. This remains partial VFPU coverage. Graphics fidelity and
+performance are separate GE-to-GX tasks; the CPU JIT does not itself improve
+rendering.
+ up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted; signed/unsigned DIV still use the interpreter to preserve divide-by-zero and overflow semantics. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
 memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
 and performance are separate GE-to-GX tasks; the CPU JIT does not itself
 improve rendering.

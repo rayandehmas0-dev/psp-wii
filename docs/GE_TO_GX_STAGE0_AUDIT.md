@@ -24,38 +24,44 @@ shows three separate paths:
 
 ## Current status of obstacle 2
 
-**Partially solved.** There is a real but narrow GE-to-GX sprite path:
-`Clipper::ProcessRect → Rasterizer::TryDrawSprite → Wii::GXSprite`. It
-handles selected large rectangle/sprite draws and falls back to software for
-unsupported states. However, general PSP GE geometry still flows through the
-software GPU: `GE_CMD_PRIM` calls `TransformUnit::SubmitPrimitive`, then
-`Clipper` and `Rasterizer` process triangles, lines, and points on the CPU.
-The sprite path also performs a synchronous EFB readback to guest memory, so
-its net speed benefit must be measured rather than assumed.
+**Partially solved.** Two conservative GE-to-GX routes now exist:
 
-A dispatch inefficiency was found and fixed in this branch: the rasterizer
-previously admitted standard alpha-blend sprites into the GX attempt gate,
-although `GXSprite()` immediately rejects every `state.blend` request. The
-shared `GXSpriteStateEligible()` predicate now rejects blend, depth, and
-stencil states before the expensive GX attempt. A host truth-table test checks
-all combinations, and the source patch is included in CI.
+- The sprite bridge is `Clipper::ProcessRect → Rasterizer::TryDrawSprite →
+  Wii::GXSprite`. It accepts selected large, axis-aligned, non-feedback
+  sprites and retains software fallback for unsupported states.
+- A first flat-triangle bridge is installed in the triangle rasterization
+  path. `TryDrawGXFlatTriangle()` admits only through-mode, untextured,
+  uniform-color, integer-vertex triangles with tests/effects/depth/blending
+  disabled, RGB565 framebuffer format, and bounded aligned rectangles. The GX
+  routine preloads the existing guest rectangle, draws the triangle, reads the
+  EFB back, and copies the result into guest memory. Other triangles remain on
+  the software path.
+
+General PSP GE geometry is still predominantly software-rendered:
+`GE_CMD_PRIM` continues through `TransformUnit::SubmitPrimitive`, and lines,
+points, textured triangles, Gouraud shading, depth, blending and other stateful
+operations have no general GX implementation. Both existing GX paths perform
+synchronous EFB readback, so a performance benefit is not established.
+
+A dispatch inefficiency was also fixed: the rasterizer previously admitted
+standard alpha-blend sprites into the GX attempt gate even though `GXSprite()`
+rejects `state.blend`. `GXSpriteStateEligible()` now rejects blend, depth, and
+stencil states early. Host truth-table tests cover the sprite and flat-triangle
+admission predicates, but they do not prove framebuffer equivalence on Wii.
 
 ## Safe implementation sequence
 
-1. Extend the existing sprite bridge into a narrow GX triangle path for a
-   precisely defined subset (initially untextured, opaque, non-blended
-   triangles with supported vertex formats).
-2. Preserve the software transform/rasterizer as the mandatory fallback for
-   every unsupported state.
-3. Add differential framebuffer tests: run identical GE command lists through
-   the software reference and GX path, then compare color, alpha/stencil,
-   clipping, and framebuffer side effects.
-4. Extend only after correctness is demonstrated: depth, texture formats,
-   perspective correction, lighting, blending/logic operations, and indexed
+1. Add real-Wii differential framebuffer tests for the current sprite and
+   flat-triangle subsets. Compare color/depth/alpha side effects against the
+   software reference for identical GE command streams.
+2. Measure CPU time, GX submission/readback cost, frame time and memory use;
+   synchronous full-rectangle EFB readback may erase the GPU benefit.
+3. Preserve the software transform/rasterizer as the mandatory fallback for
+   every unsupported state and every failed GX precondition.
+4. Broaden eligibility only after pixel-accurate evidence, one feature at a
+   time: per-vertex color, more framebuffer formats, depth, texture formats,
+   perspective correction, lighting, blending/logic operations and indexed
    geometry.
-5. Measure CPU time, GX submission/readback cost, frame time, and memory use
-   on real Wii hardware. A GPU path that requires a full EFB readback after
-   every primitive may lose its intended performance benefit.
 
 ## Non-goals
 
@@ -74,4 +80,6 @@ all combinations, and the source patch is included in CI.
   `Wii::GXSprite()` call site.
 - `Wii/GXRender.cpp`: GX sprite execution and framebuffer scanout.
 - `Wii/Video.cpp`: call site for `GXPresent()`.
-- `Wii/GXBridge.h`: public GX presentation/sprite API.
+- `Wii/GXBridge.h`: public GX presentation/sprite/flat-triangle API.
+- `Wii/GXFlatTriangleEligibility.h`: conservative state and geometry gate.
+- `Wii/tests/GXFlatTriangleEligibilityTests.cpp`: host truth-table tests for the flat-triangle admission subset.
