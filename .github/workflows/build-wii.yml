@@ -176,7 +176,8 @@ jobs:
           Native PSP/PPSSPP savedata folder.
           TXT
           cat > package/psp/PSP/TEXTURES/README.txt <<'TXT'
-          PPSSPP texture replacement/mod files belong here.
+          Create one subfolder per PSP game using its exact game ID (for example, ULUSxxxxx).
+          Put that game's PPSSPP-compatible replacement textures and textures.ini inside the game-ID folder.
           TXT
           cat > package/psp/PSP/SYSTEM/README.txt <<'TXT'
           PSP system data folder; use lawful files from your own PSP.
