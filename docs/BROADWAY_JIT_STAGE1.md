@@ -8,14 +8,13 @@ Broadway code is called with the current `MIPSState *` in EABI register r3.
 
 The runtime executes straight-line blocks of 3–64 instructions; fetches live,
 valid guest words; and uses a fixed 64-slot, 32-byte-aligned executable cache.
-The 64 fixed code slots now reserve 1,824 bytes each (about 114 KiB total), trading a small bounded cache increase for fewer interpreter/JIT dispatches on longer eligible spans. Every cached source word is compared with live guest memory before execution,
+The 64 fixed code slots now reserve 2,592 bytes each (about 162 KiB total), trading a small bounded cache increase for fewer interpreter/JIT dispatches on longer eligible spans. Every cached source word is compared with live guest memory before execution,
 covering self-modifying code and DMA writes even where no explicit invalidation
 callback exists. Code publication synchronizes the data and instruction caches.
 
 Branches, delay slots, guest-memory operations, syscalls, traps, coprocessors, VFPU,
 unsupported opcodes, debug builds and full instruction tracing remain on the
-interpreter path. DIV and multiply-accumulate variants deliberately retain
-interpreter fallback. The block budget respects downcount, CoreTiming deadlines,
+interpreter path. Signed and unsigned DIV deliberately retain interpreter fallback. The block budget respects downcount, CoreTiming deadlines,
 the 4096-instruction stop-poll boundary and stop requests. The interpreter
 rechecks the CoreTiming deadline immediately after a generated block.
 
@@ -31,6 +30,7 @@ Supported operations:
 - `add`, `addu`, `sub`, `subu`, `slt`, `sltu`, signed `max`, `min`
 - `and`, `or`, `xor`, `nor`
 - `mult`, `multu`, `mfhi`, `mflo`, `mthi`, `mtlo` (native PPC multiply-high/low and checked `MIPSState` HI/LO offsets)
+- `madd`, `maddu`, `msub`, `msubu` (native PPC 64-bit HI/LO accumulation using multiply-high/low and XER carry/borrow chains)
 - `movz`, `movn` (conditional move using CR0 and a local PPC branch)
 
 The Wii interpreter currently performs wrapping ADD/ADDI arithmetic without
@@ -44,7 +44,7 @@ The original interpreter remains authoritative for every unsupported or short
 fragment. Debug builds and full instruction tracing bypass JIT. The cache picks
 the largest block fitting the active timing budget. Live-word mismatches evict
 old code before recompilation. Compile-time assertions protect the expected
-MIPSState offsets. The generated function uses only volatile GPRs r4-r6 and CR0.
+MIPSState offsets. The generated function uses only EABI-volatile GPRs r4-r9, CR0 and XER.
 
 CI's host tests emulate the emitted PowerPC subset and verify guest state
 updates. The Wii cross-build compiles the runtime, cache, cache-sync adapter
@@ -55,7 +55,7 @@ measured performance.
 
 ## Remaining work
 
-This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
+This stage accelerates eligible integer-only spans up to 64 guest instructions and lowers SLTI/SLTIU with native compare-immediate operations. Loads/stores and guest branches remain interpreted; signed/unsigned DIV still use the interpreter to preserve divide-by-zero and overflow semantics. VFPU `vadd`, `vsub`, `vmul`, `vdiv`, `vmin`, and `vmax` now have guarded Broadway paired-single fast paths; each operation validates independently against scalar reference results, and exceptional values retain the reference fallback. Further CPU gains require verified
 memory helpers and branch/delay-slot-aware block termination. Graphics fidelity
 and performance are separate GE-to-GX tasks; the CPU JIT does not itself
 improve rendering.

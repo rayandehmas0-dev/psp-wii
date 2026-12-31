@@ -28,8 +28,9 @@ static constexpr size_t kMinJitBlockInstructions = 3;
 // Fixed guest-state offsets verified against MIPSState in the runtime.
 static constexpr int32_t kMIPSStateLoOffset = 968;
 static constexpr int32_t kMIPSStateHiOffset = 972;
-// MAX/MIN use a conditional branch; the worst case is seven PPC words.
-static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 7 + 8;
+// MADD/MSUB HI:LO accumulation emits ten PPC words; reserve that bound
+// for every guest instruction, plus the fixed block epilogue.
+static constexpr size_t kMaxEmittedWords = kMaxBlockInstructions * 10 + 8;
 
 // True only for integer instructions with exact parity against this Wii interpreter.
 bool IsSupportedInstruction(uint32_t guestWord);

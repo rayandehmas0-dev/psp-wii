@@ -33,7 +33,7 @@ bool EnsureCache() {
 }
 
 void ExecuteBlock(MIPSState *state, const uint32_t *code, size_t guestInstructions) {
-  // Generated code touches only EABI-volatile r4-r6 and CR0; r3 holds state.
+  // Generated code touches only EABI-volatile r4-r9, CR0 and XER; r3 holds state.
   JitEntryPoint entry = reinterpret_cast<JitEntryPoint>(const_cast<uint32_t *>(code));
   CpuScope profiling(CpuPhase::Interpreter, true, state->pc);
   CpuProfileCount(5, guestInstructions);

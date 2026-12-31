@@ -109,6 +109,7 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
   uint32_t memory[sizeof(TestMIPSStateLayout) / sizeof(uint32_t)] = {};
   uint32_t host[32] = {};
   uint32_t conditionRegister = 0;
+  bool carry = false;  // XER[CA] for 64-bit HI/LO arithmetic.
   memcpy(memory, state, sizeof(memory));
   host[3] = 0;  // r3 is the base address of the test state.
 
@@ -219,6 +220,33 @@ bool ExecuteEmittedPPC(const uint32_t *code, size_t count,
           case 19:  // mfcr
             host[rt] = conditionRegister;
             break;
+          case 10: {  // addc: add and record carry-out in XER[CA].
+            const uint64_t sum = uint64_t(host[ra]) + uint64_t(host[rb]);
+            host[rt] = uint32_t(sum);
+            carry = (sum >> 32) != 0;
+            break;
+          }
+          case 138: {  // adde: add with carry-in and record carry-out.
+            const uint64_t sum = uint64_t(host[ra]) + uint64_t(host[rb]) +
+                uint64_t(carry);
+            host[rt] = uint32_t(sum);
+            carry = (sum >> 32) != 0;
+            break;
+          }
+          case 8: {  // subfc: RB - RA; CA means no borrow.
+            const uint64_t lhs = host[rb];
+            const uint64_t rhs = host[ra];
+            host[rt] = uint32_t(lhs - rhs);
+            carry = lhs >= rhs;
+            break;
+          }
+          case 136: {  // subfe: RB - RA - (1 - CA).
+            const uint64_t lhs = host[rb];
+            const uint64_t rhs = uint64_t(host[ra]) + (carry ? 0u : 1u);
+            host[rt] = uint32_t(lhs - rhs);
+            carry = lhs >= rhs;
+            break;
+          }
           case 266:  // add
             host[rt] = host[ra] + host[rb];
             break;
@@ -461,6 +489,20 @@ int main() {
   assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
   assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
 
+  // A full block of the new 10-word HI/LO accumulate operation fits
+  // the bounded emitter staging and executable cache slot.
+  for (size_t i = 0; i < Wii::Jit::kMaxBlockInstructions; ++i)
+    maximumBlock[i] = R(1, 2, 0, 0, 28);
+  result = Wii::Jit::EmitStraightLine(
+      maximumBlock, Wii::Jit::kMaxBlockInstructions, startPC,
+      int32_t(offsetof(TestMIPSStateLayout, pc)),
+      int32_t(offsetof(TestMIPSStateLayout, downcount)),
+      maximumCode, sizeof(maximumCode) / sizeof(maximumCode[0]));
+  assert(result.status == EmitStatus::Ok);
+  assert(result.codeWords == Wii::Jit::kMaxBlockInstructions * 10 + 7);
+  assert(result.codeWords <= Wii::Jit::kMaxEmittedWords);
+  assert(maximumCode[result.codeWords - 1] == 0x4e800020u);
+
   // No generated store may modify the architecturally constant MIPS r0.
   // Inspect the maximum-block output, not the earlier small output buffer.
   for (size_t i = 0; i < result.codeWords; ++i) {
@@ -623,6 +665,23 @@ int main() {
                       0, 0, 0x13579bdfu); // mthi $zero
   TestHiLoInstruction(R(0, 0, 0, 0, 19), 0, 0, 0x12345678u, 0,
                       0, 0, 0x13579bdfu); // mtlo $zero
+  TestHiLoInstruction(R(1, 2, 0, 0, 28), 0xffffffffu, 2u,
+                      0xfffffffeu, 1u, 0xfffffffcu, 1u,
+                      0x13579bdfu); // madd -1*2 + accumulator
+  TestHiLoInstruction(R(1, 2, 0, 0, 29), 0xffffffffu, 2u,
+                      0xfffffffeu, 1u, 0xfffffffcu, 3u,
+                      0x13579bdfu); // maddu 0xffffffff*2 + accumulator
+  TestHiLoInstruction(R(1, 2, 0, 0, 46), 0xffffffffu, 2u,
+                      0x00000000u, 2u, 0x00000002u, 2u,
+                      0x13579bdfu); // msub (-1*2) from 0x200000000
+  TestHiLoInstruction(R(1, 2, 0, 0, 47), 0xffffffffu, 2u,
+                      0x00000000u, 3u, 0x00000002u, 1u,
+                      0x13579bdfu); // msubu (0xffffffff*2) from 0x300000000
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 28)));
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 29)));
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 46)));
+  assert(Wii::Jit::IsSupportedInstruction(R(1, 2, 0, 0, 47)));
+  assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 1, 0, 28)));
   assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 1, 24)));
   assert(!Wii::Jit::IsSupportedInstruction(R(1, 2, 3, 0, 25)));
 

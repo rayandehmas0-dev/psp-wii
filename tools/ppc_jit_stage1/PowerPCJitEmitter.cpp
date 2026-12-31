@@ -239,6 +239,31 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
         fn == 17 ? kMIPSStateHiOffset : kMIPSStateLoOffset);
     return true;
   }
+  if (fn == 28 || fn == 29 || fn == 46 || fn == 47) {
+    // MADD/MADDU/MSUB/MSUBU form a 64-bit product and add/subtract it
+    // from the architectural HI:LO accumulator, modulo 2^64.
+    if (rd != 0 || shamt != 0)
+      return false;
+    LoadGuestRegister(words, count, rs, 4);
+    LoadGuestRegister(words, count, rt, 5);
+    const bool signedMultiply = fn == 28 || fn == 46;
+    Append(words, count, XFormArithmetic(6, 4, 5,
+        signedMultiply ? 75 : 11));  // mulhw / mulhwu
+    Append(words, count, XFormArithmetic(7, 4, 5, 235));  // mullw
+    LoadMIPSStateWord(words, count, 8, kMIPSStateHiOffset);
+    LoadMIPSStateWord(words, count, 9, kMIPSStateLoOffset);
+    if (fn == 28 || fn == 29) {
+      Append(words, count, XFormArithmetic(7, 9, 7, 10));  // addc LO
+      Append(words, count, XFormArithmetic(6, 8, 6, 138)); // adde HI
+    } else {
+      Append(words, count, XFormArithmetic(7, 7, 9, 8));   // subfc LO
+      Append(words, count, XFormArithmetic(6, 6, 8, 136)); // subfe HI
+    }
+    StoreMIPSStateWord(words, count, 6, kMIPSStateHiOffset);
+    StoreMIPSStateWord(words, count, 7, kMIPSStateLoOffset);
+    return true;
+  }
+
   if (fn == 24 || fn == 25) {  // mult / multu
     if (rd != 0 || shamt != 0)
       return false;
@@ -376,7 +401,7 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
 }  // namespace
 
 bool IsSupportedInstruction(uint32_t guestWord) {
-  uint32_t staged[8];
+  uint32_t staged[10];
   size_t count = 0;
   return EmitOne(guestWord, staged, &count);
 }
@@ -397,7 +422,7 @@ EmitResult EmitStraightLine(const uint32_t *guestWords,
       statePCOffset == stateDowncountOffset || (guestPC & 3u) != 0)
     return result;
 
-  // Fixed-size stack staging is bounded at 1824 bytes and avoids heap activity
+  // Fixed-size stack staging is bounded at 2592 bytes and avoids heap activity
   // during block compilation. No output is published until all checks pass.
   uint32_t staged[kMaxEmittedWords];
   size_t words = 0;
