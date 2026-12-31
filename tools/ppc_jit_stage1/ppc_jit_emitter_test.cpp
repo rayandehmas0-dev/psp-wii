@@ -723,7 +723,7 @@ int main() {
   TestHiLoInstruction(R(1, 2, 0, 0, 26), 10u, 3u, 0, 0,
                       3u, 1u, 0x13579bdfu); // 10 / 3
   TestHiLoInstruction(R(1, 2, 0, 0, 26), 0xfffffff9u, 3u, 0, 0,
-                      0xfffffffdu, 0xffffffffu, 0x13579bdfu); // -7 / 3
+                      0xfffffffeu, 0xffffffffu, 0x13579bdfu); // -7 / 3 (truncate toward zero)
   TestHiLoInstruction(R(1, 2, 0, 0, 26), 0x80000000u, 0xffffffffu, 0, 0,
                       0x80000000u, 0xffffffffu, 0x13579bdfu); // INT_MIN / -1
   TestHiLoInstruction(R(1, 2, 0, 0, 26), 7u, 0u, 0, 0,
