@@ -328,7 +328,7 @@ def main() -> int:
     }
 """
     text = replace_handler(text, "void Int_Vdet(MIPSOpcode op)",
-        "\\n\\tvoid Int_Vcmov", vdet_replacement, "Wii::VectorDeterminant(s, t)")
+        "\n\tvoid Int_Vfad", vdet_replacement, "Wii::VectorDeterminant(s, t)")
     vfpu.write_text(text, encoding="utf-8")
 
     vfpu.write_text(text, encoding="utf-8")

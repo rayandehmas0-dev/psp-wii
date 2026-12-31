@@ -8,7 +8,7 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 source = (root / "Core/MIPS/MIPSIntVFPU.cpp").read_text(encoding="utf-8")
 start = source.index("void Int_Vdet(MIPSOpcode op)")
-end = source.index("\n\tvoid Int_Vcmov", start)
+end = source.index("\n\tvoid Int_Vfad", start)
 handler = source[start:end]
 assert "Wii::VectorDeterminant(s, t)" in handler
 assert "ApplySwizzleS(s, sz)" in handler and "ReadVector(t, sz, vt)" in handler
