@@ -23,7 +23,7 @@ The Wii backend has a narrow guarded GX sprite bridge for selected large, axis-a
 
 ## Memory and runtime status
 
-The runtime avoids hidden half-second performance-snapshot sampling when the performance overlay is disabled, while retaining the periodic memory-pressure check. This reduces bookkeeping overhead; it does not establish total Wii process RAM use or prove a sub-40 MiB footprint. Guest PSP RAM/VRAM are not the same as the host Wii process's total memory consumption. Actual MEM1/MEM2 usage and peak allocation still require instrumentation and hardware measurement. See `docs/WII_CPU_MEMORY_TRIM.md`.
+The runtime avoids hidden half-second performance-snapshot sampling when the performance overlay is disabled, retains the periodic memory-pressure check, and routes ordinary aligned PSP loads/stores through the precomputed Wii page table. Unaligned, partial-page, MMIO, and unsupported operations keep the reference path. This reduces redundant address translation; it does not establish total Wii process RAM use or prove a sub-40 MiB footprint. Guest PSP RAM/VRAM are not the same as the host Wii process's total memory consumption. Actual MEM1/MEM2 usage and peak allocation still require instrumentation and hardware measurement. See `docs/WII_CPU_MEMORY_TRIM.md`.
 
 ## Conservative build options
 
