@@ -285,6 +285,9 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       return false;
     LoadGuestRegister(words, count, rs, 4);  // dividend
     LoadGuestRegister(words, count, rt, 5);  // divisor
+    // Establish CR0 from the divisor before taking the nonzero branch.
+    // Never branch on condition flags inherited from an earlier guest op.
+    Append(words, count, XFormCompare(5, 0, 0));  // cmpw divisor,0
     // A zero divisor follows the Wii interpreter's Allegrex-specific HI/LO
     // result rather than executing an undefined host divide instruction.
     const size_t nonZeroBranch = EmitBranch(words, count, 4, 2);  // bne -> nonzero
@@ -336,6 +339,8 @@ bool EmitOne(uint32_t op, uint32_t *words, size_t *count) {
       return false;
     LoadGuestRegister(words, count, rs, 4);  // dividend
     LoadGuestRegister(words, count, rt, 5);  // divisor
+    // Establish CR0 from the divisor before taking the nonzero branch.
+    Append(words, count, XFormCompare(5, 0, 0));  // cmpw divisor,0
     const size_t nonZeroBranch = EmitBranch(words, count, 4, 2);  // bne -> nonzero
 
     // The interpreter returns LO=0xFFFF for dividends <= 0xFFFF, and -1
