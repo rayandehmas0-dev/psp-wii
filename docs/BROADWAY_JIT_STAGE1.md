@@ -22,7 +22,7 @@ rechecks the CoreTiming deadline immediately after a generated block.
 
 Supported operations:
 - `addi`, `addiu`, `slti`, `sltiu`, `andi`, `ori`, `xori`, `lui`
-- `nop` (zero-effect guest instruction; still charged in PC/downcount)
+- `nop`, `sync` (zero-output instructions in the pinned interpreter; still charged in PC/downcount)
 - `seb`, `seh`, `clz`, `clo` (Allegrex sign extension and leading-bit counts)
 - `ext`, `ins` (validated SPECIAL3 bitfield extract/insert forms)
 - `wsbh`, `wsbw` (Allegrex byte-lane shuffles via PowerPC rotate-mask instructions)
