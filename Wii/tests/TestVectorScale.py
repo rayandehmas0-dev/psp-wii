@@ -47,7 +47,8 @@ code = r'''
 #include <cmath>
 #include "Wii/VectorArithmetic.h"
 struct MIPSOpcode { uint32_t encoding; operator uint32_t() const { return encoding; } };
-enum VectorSize { V_Single=1, V_Pair, V_Triple, V_Quad };
+using VectorSize = unsigned;
+static constexpr unsigned V_Single=1, V_Pair=2, V_Triple=3, V_Quad=4;
 static float regs[128];
 static unsigned pc, sp, tp, dp;
 struct FakeState { unsigned vfpuCtrl[16]; } fakeState;
