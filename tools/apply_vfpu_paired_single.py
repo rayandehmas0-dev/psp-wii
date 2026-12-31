@@ -252,7 +252,7 @@ def main() -> int:
     }
 """
     text = replace_handler(text, "void Int_Vmmul(MIPSOpcode op)",
-        "\\n\\tvoid Int_Vmscl", vmmul_replacement, "Wii::VectorMatrixMultiply(d, s, t, n)")
+        "\n\tvoid Int_Vmscl", vmmul_replacement, "Wii::VectorMatrixMultiply(d, s, t, n)")
     vfpu.write_text(text, encoding="utf-8")
 
     # VMSCL is a row-wise elementwise multiply; no matrix accumulation is
