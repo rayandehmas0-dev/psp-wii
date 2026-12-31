@@ -12,6 +12,7 @@ def main() -> int:
     perf = (root / "Wii/Perf.cpp").read_text(encoding="utf-8")
     header = (root / "Wii/Perf.h").read_text(encoding="utf-8")
     main_cpp = (root / "Wii/Main.cpp").read_text(encoding="utf-8")
+    softgpu = (root / "GPU/Software/SoftGpu.cpp").read_text(encoding="utf-8")
     profile = (Path(__file__).resolve().parent.parent / "profiles/wii.ini").read_text(encoding="utf-8")
 
     required = (
@@ -36,6 +37,8 @@ def main() -> int:
     ):
         if item not in main_cpp:
             raise SystemExit("FAIL: host-loop timer is not gated: " + item)
+    if "Wii::PerfCountersEnabled()?Wii::PerfTime():0;" not in softgpu:
+        raise SystemExit("FAIL: per-primitive GE timer is not gated")
 
     for key in ("performance_overlay=0", "logging=0", "cpu_profile=0", "diagnostic_level=0"):
         if key not in profile:
