@@ -366,7 +366,7 @@ def main() -> int:
     }
 """
     text = replace_handler(text, "void Int_Vtfm(MIPSOpcode op)",
-        "\\n\\tvoid Int_SV", vtfm_replacement, "Wii::VectorMatrixTransform(d, s, t")
+        "\n\tvoid Int_SV", vtfm_replacement, "Wii::VectorMatrixTransform(d, s, t")
     vfpu.write_text(text, encoding="utf-8")
 
     vfpu.write_text(text, encoding="utf-8")
