@@ -52,6 +52,8 @@ inline uint32_t XFormCompare(unsigned ra, unsigned rb, unsigned xo) {
       (uint32_t(rb & 31) << 11) | (uint32_t(xo) << 1);
 }
 
+inline void Append(uint32_t *words, size_t *count, uint32_t word);
+
 inline uint32_t BForm(unsigned bo, unsigned bi, int32_t displacement) {
   return (16u << 26) | (uint32_t(bo & 31) << 21) |
       (uint32_t(bi & 31) << 16) | (uint32_t(displacement) & 0xfffcu);
