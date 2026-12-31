@@ -103,9 +103,17 @@ jobs:
         shell: bash
         run: python3 "$GITHUB_WORKSPACE/tools/apply_ppc_jit_stage1.py" source
 
-      - name: Test Broadway JIT emitter and cache
+      - name: Test Broadway JIT instruction emitter
         shell: bash
-        run: python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source
+        run: python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source emitter
+
+      - name: Test Broadway JIT cycle-budget logic
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source budget
+
+      - name: Test Broadway JIT code cache
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/tools/test_ppc_jit_emitter.py" source cache
 
       - name: Apply GX sprite eligibility gate
         shell: bash
