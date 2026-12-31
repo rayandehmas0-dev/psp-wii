@@ -306,8 +306,8 @@ def main() -> int:
 """
     text = replace_handler(text, "void Int_Vcrs(MIPSOpcode op)",
         "\n\tvoid Int_Vdet", vcrs_replacement, "Wii::VectorArithmetic<2>(d, left, right, 3)")
-    # VDET batches only the two independent products.
-    text = vfpu.read_text(encoding="utf-8")
+    # VDET batches only the two independent products. Continue using the
+    # in-memory source so the preceding VCRS replacement is not discarded.
     vdet_replacement = """void Int_Vdet(MIPSOpcode op) {
         alignas(8) float s[4], t[4];
         alignas(8) float d[4] = {};
@@ -329,8 +329,6 @@ def main() -> int:
 """
     text = replace_handler(text, "void Int_Vdet(MIPSOpcode op)",
         "\n\tvoid Int_Vfad", vdet_replacement, "Wii::VectorDeterminant(s, t)")
-    vfpu.write_text(text, encoding="utf-8")
-
     vfpu.write_text(text, encoding="utf-8")
 
     # Install the host-side differential test into the pinned source tree,
